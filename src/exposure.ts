@@ -12,6 +12,8 @@ export interface TxoStats {
 export interface AddressInfo {
   chain_stats: TxoStats;
   mempool_stats: TxoStats;
+  /** The balance worked out from exact values, when the lookup had them (see esplora.ts). */
+  balanceSats?: number;
 }
 
 /**
@@ -66,6 +68,7 @@ export function activityOf(infos: AddressInfo[]): Activity {
 export const FRESH ='To put the key back behind a hash, send the full balance in one transaction to a fresh, never-used bc1q… address, and never receive to this address again.';
 
 const balanceOf = (info: AddressInfo) => {
+  if (info.balanceSats !== undefined) return info.balanceSats;
   const c = info.chain_stats;
   const m = info.mempool_stats;
   return Math.max(0, c.funded_txo_sum - c.spent_txo_sum + m.funded_txo_sum - m.spent_txo_sum);

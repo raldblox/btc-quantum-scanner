@@ -405,10 +405,12 @@ function activitySection(input: string, a: Assessment): HTMLElement {
   const act = a.activity;
   if (!act) return el('section', 'd-sec');
   const n = (x: number) => x.toLocaleString('en-US');
+  // Totals past 2^53 satoshis are only exact to a few satoshis, so they are shown in whole BTC.
+  const btc = (sats: number) => (sats > Number.MAX_SAFE_INTEGER ? `about ${n(Math.round(sats / 1e8))}` : formatBtc(sats));
   const plural = (x: number, one: string, many: string) => `${n(x)} ${x === 1 ? one : many}`;
   const items: [string, string][] = [
-    ['Received', `${formatBtc(act.receivedSats)} BTC in ${plural(act.outputs, 'output', 'outputs')}`],
-    ['Sent', act.spentOutputs ? `${formatBtc(act.sentSats)} BTC from ${plural(act.spentOutputs, 'output', 'outputs')}` : 'Never'],
+    ['Received', `${btc(act.receivedSats)} BTC in ${plural(act.outputs, 'output', 'outputs')}`],
+    ['Sent', act.spentOutputs ? `${btc(act.sentSats)} BTC from ${plural(act.spentOutputs, 'output', 'outputs')}` : 'Never'],
     ['Unspent outputs', n(act.outputs - act.spentOutputs)],
     ['Transactions', `${n(act.txs)}${act.pendingTxs ? `, plus ${n(act.pendingTxs)} waiting in the mempool` : ''}`],
   ];

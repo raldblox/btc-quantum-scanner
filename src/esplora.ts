@@ -7,15 +7,22 @@ export class LookupError extends Error {}
 
 const FIELDS: (keyof TxoStats)[] = ['funded_txo_count', 'funded_txo_sum', 'spent_txo_count', 'spent_txo_sum', 'tx_count'];
 
-function readStats(value: unknown): TxoStats {
+/**
+ * Busy wallets can have received more satoshis in total than a JavaScript number holds exactly (2^53), so
+ * every count and sum is read from the raw text as a BigInt. The stats keep plain numbers, which may be
+ * a few satoshis off at that size; the balance is worked out from the exact values.
+ */
+function readStats(value: unknown): { stats: TxoStats; exact: Record<keyof TxoStats, bigint> } {
   if (typeof value !== 'object' || value === null) throw new LookupError('Unexpected response from the API');
-  const out = {} as TxoStats;
+  const stats = {} as TxoStats;
+  const exact = {} as Record<keyof TxoStats, bigint>;
   for (const f of FIELDS) {
     const n = (value as Record<string, unknown>)[f];
-    if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0) throw new LookupError('Unexpected response from the API');
-    out[f] = n;
+    if (typeof n !== 'string' || !/^\d{1,30}$/.test(n)) throw new LookupError('Unexpected response from the API');
+    exact[f] = BigInt(n);
+    stats[f] = Number(n);
   }
-  return out;
+  return { stats, exact };
 }
 
 async function fetchStats(endpoint: string, path: string, signal?: AbortSignal): Promise<AddressInfo> {
@@ -38,10 +45,20 @@ async function fetchStats(endpoint: string, path: string, signal?: AbortSignal):
   if (res.status === 429) throw new LookupError('The API is rate-limiting requests. Wait a minute and try again.');
   if (res.status === 400) throw new LookupError('The API rejected this lookup. Is the endpoint on the right network?');
   if (!res.ok) throw new LookupError(`The API answered ${res.status}.`);
-  const body: unknown = await res.json();
+  let body: unknown;
+  try {
+    // Quote every bare integer so none loses precision on the way in.
+    body = JSON.parse((await res.text()).replace(/([:\[,]\s*)(\d+)(?=\s*[,}\]])/g, '$1"$2"'));
+  } catch {
+    throw new LookupError('Unexpected response from the API');
+  }
   if (typeof body !== 'object' || body === null) throw new LookupError('Unexpected response from the API');
   const rec = body as Record<string, unknown>;
-  return { chain_stats: readStats(rec.chain_stats), mempool_stats: readStats(rec.mempool_stats) };
+  const chain = readStats(rec.chain_stats);
+  const mempool = readStats(rec.mempool_stats);
+  const balance =
+    chain.exact.funded_txo_sum - chain.exact.spent_txo_sum + mempool.exact.funded_txo_sum - mempool.exact.spent_txo_sum;
+  return { chain_stats: chain.stats, mempool_stats: mempool.stats, balanceSats: Number(balance > 0n ? balance : 0n) };
 }
 
 /** Reads address statistics from any Esplora-compatible API (blockstream.info, mempool.space, or a self-hosted instance). */
