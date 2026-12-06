@@ -6,8 +6,9 @@
  *
  * Rings whose type writes the public key on chain are red. Every wallet sits on the ring of its own
  * output type. Known wallets belong to a group (Satoshi era, exchanges, funds, hacked and seized), and
- * each group is joined into a constellation. Pointing at a wallet lifts it off its ring, lifts its group
- * a little and draws the group's lines; selecting it opens it. During a check the camera flies to each
+ * each group is joined into a constellation. The ground under the pointer rises a little wherever it
+ * is, so the map reads as alive; the nearest wallet in reach takes the pointer, rises with the dots
+ * around it and lights its group's lines. Selecting it opens it. During a check the camera flies to each
  * entry and stays on the last one until the visitor closes it or clicks open ground.
  *
  * One canvas with a plain 2D context and about a thousand dots. Device pixel ratio is capped at 2,
@@ -24,7 +25,7 @@ const ECC = [0.03, 0.02, 0.025, 0.02, 0.025];
 const TILT = [0.4, 1.9, 3.1, 4.4, 5.6];
 const LIFT = 0.85; // how far a pointed-at wallet rises, in plane units
 const SPIN = 0.018; // radians a second: one turn in about six minutes
-const CLOSE = { dist: 6.5, pitch: 0.42 };
+const CLOSE = { dist: 12.5, pitch: 0.36 }; // close enough to read a wallet, far enough to see its neighbors
 
 export type NodeState = Status | 'idle' | 'queued' | 'pending' | 'error';
 export type NodeSpec = { id: string; ring: number; title: string; note: string; state?: NodeState; balance?: string };
@@ -146,6 +147,9 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
   let focused: MapNode | null = null;
   let landing: (() => void) | null = null;
   let lastPointer = 'mouse';
+  /** Where the pointer is on screen, and the patch of ground it raises, eased so it glides. */
+  let pointer: { x: number; y: number } | null = null;
+  const probe = { x: 0, z: 0, amp: 0 };
   let running = false;
   let visible = true;
   let dirty = true;
@@ -226,25 +230,25 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
       landing = null;
     }
 
-    // Lift: the wallet with attention rises all the way, the rest of its group partway.
-    const lead = hovered ?? focused;
-    const active = lead?.group;
+    // Lift: the wallet with attention rises; its neighbors rise with the ground around it (see height()).
+    const lit = new Set([focused?.group, hovered?.group].filter(Boolean) as Cluster[]);
+    if (pointer || probe.amp > 0.001) moving = true;
     for (const n of nodes.values()) {
-      const target = n === hovered || n === focused ? 1 : active && n.group === active ? 0.4 : 0;
+      const target = n === hovered || n === focused ? 1 : 0;
       const d = target - n.lift;
       if (Math.abs(d) > 0.002) moving = true;
       n.lift = Math.abs(d) < 0.002 ? target : n.lift + d * k(7);
     }
-    for (const g of new Set([...glow.keys(), ...(active ? [active] : [])])) {
+    for (const g of new Set([...glow.keys(), ...lit])) {
       const v = glow.get(g) ?? 0;
-      const target = g === active ? 1 : 0;
+      const target = lit.has(g) ? 1 : 0;
       const nv = still ? target : target ? Math.min(1, v + dt / 0.8) : Math.max(0, v - dt / 0.35);
       if (nv !== v) moving = true;
       if (nv === 0 && !target) glow.delete(g);
       else glow.set(g, nv);
     }
     const pulsing = [...nodes.values()].some((n) => n.shown && (n.state === 'pending' || n.state === 'exposed'));
-    if (!dirty && !moving && !pulsing && !active && !landing) return;
+    if (!dirty && !moving && !pulsing && !lit.size && !landing) return;
     dirty = false;
 
     const sp = Math.sin(cam.pitch);
@@ -260,6 +264,38 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
       const dz = z - camZ;
       const Zc = -dy * sp + dz * cp;
       return [cx + ((x - camX) / Zc) * F, cy - ((dy * cp + dz * sp) / Zc) * F, Zc];
+    };
+
+    // The ground point under the pointer: a ray from the camera through the pixel, met with the plane.
+    if (pointer) {
+      const X = (pointer.x - cx) / F;
+      const Y = -(pointer.y - cy) / F;
+      const dY = -sp + Y * cp;
+      if (dY < -0.01) {
+        const tt = -camY / dY;
+        const gx = camX + tt * X;
+        const gz = camZ + tt * (cp + Y * sp);
+        const snap = probe.amp < 0.02;
+        probe.x = snap ? gx : probe.x + (gx - probe.x) * k(14);
+        probe.z = snap ? gz : probe.z + (gz - probe.z) * k(14);
+      }
+    }
+    probe.amp += ((pointer ? 1 : 0) - probe.amp) * k(5);
+    if (!pointer && probe.amp < 0.002) probe.amp = 0;
+
+    // The ground's height: a soft swell under the pointer and a taller one under each lifted wallet.
+    // Close up, a smaller swell reads the same, so it eases down as the camera comes in.
+    const swell = LIFT * (1 - 0.55 * zoom);
+    const bumps: [number, number, number, number][] = [];
+    if (probe.amp > 0.002) bumps.push([probe.x, probe.z, 0.34 * probe.amp, 1.5]);
+    for (const n of nodes.values()) if (n.lift > 0.002) bumps.push([n.x, n.z, swell * n.lift, 1.4]);
+    const height = (x: number, z: number) => {
+      let y = 0;
+      for (const [bx, bz, a, r] of bumps) {
+        const d2 = ((x - bx) ** 2 + (z - bz) ** 2) / (r * r);
+        if (d2 < 5) y = Math.max(y, a * Math.exp(-d2));
+      }
+      return y;
     };
 
     ctx.clearRect(0, 0, w, h);
@@ -279,18 +315,55 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
     ctx.fillStyle = line;
     ctx.fillRect(0, hy, w, 1);
 
-    // Rings
+    // Rings. Dots on raised ground brighten, and are kept to be joined below.
+    const raised: { i: number; x: number; z: number; y: number; sx: number; sy: number }[] = [];
     for (let i = 0; i < RX.length; i++) {
       const x = RX[i]! * cs - RZ[i]! * sn;
       const z = RX[i]! * sn + RZ[i]! * cs;
-      const [sx, sy, Zc] = project(x, 0, z);
+      const y = bumps.length ? height(x, z) : 0;
+      const [sx, sy, Zc] = project(x, y, z);
       if (Zc < 0.5 || sx < -4 || sx > w + 4 || sy < -4 || sy > h + 4) continue;
-      const s = Math.max(1, Math.min(3, (0.036 * F) / Zc));
+      const up = Math.min(1, y / 0.3);
+      const s = Math.max(1, Math.min(3, (0.036 * F) / Zc)) * (1 + up * 0.6);
       ctx.fillStyle = RINGS[rk[i]!]!.keyOnChain ? '#ff7a6e' : '#f3f4fa';
-      ctx.globalAlpha = Math.min(0.9, 0.35 + 9 / Zc);
+      ctx.globalAlpha = Math.min(1, Math.min(0.9, 0.35 + 9 / Zc) + up * 0.4);
       ctx.fillRect(sx - s / 2, sy - s / 2, s, s);
+      if (y > 0.06) raised.push({ i, x, z, y, sx, sy });
     }
     ctx.globalAlpha = 1;
+
+    // The raised dots join up: along their ring, and across to the nearest raised dot on the next ring.
+    if (raised.length > 1) {
+      ctx.lineWidth = 1;
+      for (let a = 0; a < raised.length; a++) {
+        const p = raised[a]!;
+        let best: (typeof p) | null = null;
+        let bd = 1.4;
+        for (let b = 0; b < raised.length; b++) {
+          const q = raised[b]!;
+          if (q.i === p.i + 1 && rk[q.i] === rk[p.i]) {
+            ctx.strokeStyle = `rgba(255,255,255,${Math.min(0.55, (p.y + q.y) * 0.9)})`;
+            ctx.beginPath();
+            ctx.moveTo(p.sx, p.sy);
+            ctx.lineTo(q.sx, q.sy);
+            ctx.stroke();
+          } else if (rk[q.i] === rk[p.i]! + 1) {
+            const d = Math.hypot(q.x - p.x, q.z - p.z);
+            if (d < bd) {
+              bd = d;
+              best = q;
+            }
+          }
+        }
+        if (best) {
+          ctx.strokeStyle = `rgba(214,218,255,${Math.min(0.4, (p.y + best.y) * 0.6)})`;
+          ctx.beginPath();
+          ctx.moveTo(p.sx, p.sy);
+          ctx.lineTo(best.sx, best.sy);
+          ctx.stroke();
+        }
+      }
+    }
 
     // Ring labels hold still at the front-right while the rings turn under them.
     const labelAlpha = Math.max(0, 1 - zoom * 2.4);
@@ -307,10 +380,10 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
       });
     }
 
-    // Place every node: on the ground, and lifted.
+    // Place every node: where it stands, and where the ground under it has risen to.
     for (const n of nodes.values()) {
       const [gx, gy, gz] = project(n.x, 0, n.z);
-      const [sx, sy] = project(n.x, LIFT * n.lift, n.z);
+      const [sx, sy] = project(n.x, Math.max(swell * n.lift, bumps.length ? height(n.x, n.z) : 0), n.z);
       n.gx = gx;
       n.gy = gy;
       n.sx = sx;
@@ -326,10 +399,10 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
     for (const g of clusters) {
       const ms = members(g);
       if (ms.length < 2) continue;
-      const lit = glow.get(g) ?? 0;
+      const on = glow.get(g) ?? 0;
       ctx.lineWidth = 1;
       ctx.setLineDash([2, 5]);
-      ctx.strokeStyle = `rgba(255,255,255,${0.16 * (1 - lit)})`;
+      ctx.strokeStyle = `rgba(255,255,255,${0.16 * (1 - on)})`;
       ctx.beginPath();
       for (let i = 1; i < ms.length; i++) {
         if (!ms[i - 1]!.shown && !ms[i]!.shown) continue;
@@ -338,16 +411,16 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
       }
       ctx.stroke();
       ctx.setLineDash([]);
-      if (lit <= 0) continue;
+      if (on <= 0) continue;
 
       // Drawn segment by segment, then a spark runs the chain while it stays lit.
       const segs = ms.length - 1;
       const red = g === 'satoshi' ? '255,150,138' : '214,218,255';
-      ctx.strokeStyle = `rgba(${red},${0.75 * Math.min(1, lit * 1.4)})`;
+      ctx.strokeStyle = `rgba(${red},${0.75 * Math.min(1, on * 1.4)})`;
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       for (let i = 0; i < segs; i++) {
-        const f = Math.max(0, Math.min(1, lit * segs * 1.15 - i));
+        const f = Math.max(0, Math.min(1, on * segs * 1.15 - i));
         if (f <= 0) break;
         const a = ms[i]!;
         const b = ms[i + 1]!;
@@ -355,7 +428,7 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
         ctx.lineTo(a.sx + (b.sx - a.sx) * f, a.sy + (b.sy - a.sy) * f);
       }
       ctx.stroke();
-      if (lit >= 1 && !still) {
+      if (on >= 1 && !still) {
         const s = ((t / 2.2) % 1) * segs;
         const i = Math.min(segs - 1, Math.floor(s));
         const a = ms[i]!;
@@ -373,7 +446,7 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
         const my = Math.max(...shown.map((m) => m.gy));
         const text = `${LABELS[g].toUpperCase()} · ${ms.length}`;
         const tw = ctx.measureText(text).width;
-        ctx.fillStyle = `rgba(255,255,255,${0.6 * lit})`;
+        ctx.fillStyle = `rgba(255,255,255,${0.6 * on})`;
         ctx.fillText(text, Math.max(8, Math.min(w - tw - 8, mx - tw / 2)), Math.min(h - 10, my + 26));
       }
     }
@@ -391,23 +464,10 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
       ctx.stroke();
     }
 
-    // Nodes, far to near. A lifted node keeps a stem and a mark on the ground where it stood.
+    // Nodes, far to near.
     const order = [...nodes.values()].filter((n) => n.shown).sort((a, b) => b.depth - a.depth);
     for (const n of order) {
       const col = COLORS[n.state] ?? COLORS.idle!;
-      if (n.lift > 0.01) {
-        const rr = n.rad * (1.1 + n.lift * 0.5);
-        ctx.globalAlpha = 0.5 * n.lift;
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.ellipse(n.gx, n.gy, rr, rr * Math.max(0.2, Math.sin(cam.pitch) * 1.6), 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(n.gx, n.gy);
-        ctx.lineTo(n.sx, n.sy + n.rad);
-        ctx.stroke();
-      }
       ctx.globalAlpha = n.state === 'queued' ? 0.6 : 1;
       ctx.lineWidth = 1.2;
       ctx.strokeStyle = col;
@@ -439,6 +499,8 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
       }
       ctx.globalAlpha = 1;
     }
+
+    if (pointer) choose(pointer.x, pointer.y, lastPointer === 'touch' ? 44 : 96);
 
     // The pointed-at wallet's name, beside it. The focused one has the panel instead.
     if (hovered && hovered !== focused && hovered.shown && hovered.lift > 0.05) label(hovered);
@@ -498,51 +560,76 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
     ctx.stroke();
   }
 
-  // Pointer
-  const hit = (x: number, y: number): MapNode | null => {
+  // Pointer. The nearest wallet in reach takes the pointer, measured to the whole column from where it
+  // stands to where it has risen, so a wallet that lifts away from the cursor keeps it. Another wallet
+  // only takes over when it is clearly nearer, so the choice never flickers between two.
+  const reachOf = (n: MapNode, x: number, y: number) => segment(x, y, n.gx, n.gy, n.sx, n.sy) - n.rad;
+  function nearest(x: number, y: number, reach: number): MapNode | null {
     let best: MapNode | null = null;
-    let bestD = Infinity;
-    const slop = lastPointer === 'touch' ? 20 : 12;
+    let bd = reach;
     for (const n of nodes.values()) {
       if (!n.shown) continue;
-      const d = Math.hypot(n.sx - x, n.sy - y) - n.rad;
-      if (d < slop && d < bestD) {
+      const d = reachOf(n, x, y);
+      if (d < bd) {
         best = n;
-        bestD = d;
+        bd = d;
       }
     }
     return best;
-  };
+  }
+  function choose(x: number, y: number, reach: number): void {
+    let next = nearest(x, y, reach);
+    if (hovered?.shown && next !== hovered) {
+      const cur = reachOf(hovered, x, y);
+      if (cur < reach * 1.3 && (!next || reachOf(next, x, y) > cur - 18)) next = hovered;
+    }
+    if (next !== hovered) {
+      hovered = next;
+      dirty = true;
+    }
+    canvas.style.cursor = hovered ? 'pointer' : '';
+  }
   const pos = (e: MouseEvent) => {
     const r = canvas.getBoundingClientRect();
     return [e.clientX - r.left, e.clientY - r.top] as const;
-  };
-  const hover = (n: MapNode | null) => {
-    if (n === hovered) return;
-    hovered = n;
-    dirty = true;
   };
   canvas.addEventListener('pointerdown', (e) => (lastPointer = e.pointerType));
   canvas.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'touch') return;
     lastPointer = e.pointerType;
-    const n = hit(...pos(e));
-    hover(n);
-    canvas.style.cursor = n ? 'pointer' : '';
+    const [x, y] = pos(e);
+    pointer = { x, y };
+    choose(x, y, 96);
   });
   canvas.addEventListener('pointerleave', (e) => {
-    if (e.pointerType !== 'touch') hover(null);
+    if (e.pointerType === 'touch') return;
+    pointer = null;
+    hovered = null;
+    canvas.style.cursor = '';
+    dirty = true;
   });
   canvas.addEventListener('click', (e) => {
-    const n = hit(...pos(e));
-    if (!n) {
-      hover(null);
-      on.empty();
-      return;
+    const [x, y] = pos(e);
+    if (lastPointer === 'touch') {
+      // First tap raises the nearest wallet, a second tap on it opens it.
+      const n = nearest(x, y, 44);
+      pointer = null;
+      if (!n) {
+        hovered = null;
+        dirty = true;
+        return on.empty();
+      }
+      if (n !== hovered && n !== focused) {
+        hovered = n;
+        dirty = true;
+        return;
+      }
+      hovered = null;
+      return on.pick(n.id);
     }
-    if (lastPointer === 'touch' && hovered !== n && focused !== n) return hover(n);
-    hover(null);
-    on.pick(n.id);
+    choose(x, y, 96);
+    if (hovered) on.pick(hovered.id);
+    else on.empty();
   });
 
   // Loop
@@ -583,10 +670,9 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
 
   return {
     prepare(specs) {
-      for (const [id, n] of [...nodes]) if (!n.known) nodes.delete(id);
-      edges.length = 0;
       for (const s of specs) {
         // A new wallet goes on the near half of its ring, where it is easiest to see and point at.
+        // Earlier checks stay on the map, so the visitor can hop back to them.
         const n = nodes.get(s.id) ?? add(s, -Math.PI + 0.35 + hash(s.id) * (Math.PI - 0.7) - spin, { group: 'check' });
         n.state = 'queued';
         n.balance = undefined;
@@ -612,7 +698,6 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
     },
     focus(id) {
       focused = id ? (nodes.get(id) ?? null) : null;
-      hovered = null;
       retarget();
       landing?.();
       landing = null;
@@ -656,4 +741,13 @@ function colorOf(state: NodeState, alpha: number): string {
 function rand(n: number): number {
   const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
   return x - Math.floor(x);
+}
+
+/** Distance from a point to a segment, in pixels. */
+function segment(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len = dx * dx + dy * dy;
+  const t = len ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len)) : 0;
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
 }
