@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-06
+
+### Changed
+
+- The page now covers any break of Bitcoin's signature cryptography, a quantum computer or a new attack on the curve, since both expose the same coins.
+- The hero is a search box: paste one address or public key and press Enter. Famous wallets are one click away underneath. Lists of entries still work further down.
+- The map follows a low camera over a dense lattice of dots. Pointing at a wallet lights the dots around it into a constellation, with a card on a leader line. Rings are still one per output type, and every wallet lands on the ring of its type.
+- The scene is static and redraws only while something moves.
+
+### Added
+
+- The search box refuses anything that looks like a private key, an extended private key or seed words, and says why.
+
 ## [0.3.0] - 2026-12-06
 
 ### Added

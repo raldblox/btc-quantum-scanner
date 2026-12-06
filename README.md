@@ -1,10 +1,10 @@
-# Quantum Exposure Scanner
+# Bitcoin Exposure Scanner
 
 **Try it:** [btc-quantum-scanner.vercel.app](https://btc-quantum-scanner.vercel.app)
 
-Check whether a future quantum computer could take a given bitcoin. Paste an address or a public key and the scanner tells you which coins already sit behind a published key, why, and what to do about it.
+If Bitcoin's signature cryptography breaks, which coins go first? Paste an address or a public key and the scanner tells you which coins already sit behind a published key, why, and what to do about it.
 
-A quantum computer running Shor's algorithm could turn a public key into its private key. It can't reverse a hash. So the coins at risk are the ones whose public key is already on the blockchain. That covers addresses that have spent and still hold coins, every funded Taproot address, and the pay-to-public-key outputs that paid Bitcoin's early miners, Satoshi included.
+Bitcoin signs with ECDSA and Schnorr on the secp256k1 curve. Anything that can turn a public key into its private key breaks both: a quantum computer running Shor's algorithm, or a new classical attack on the curve. Neither can reverse a hash. So the coins at risk are the ones whose public key is already on the blockchain. That covers addresses that have spent and still hold coins, every funded Taproot address, and the pay-to-public-key outputs that paid Bitcoin's early miners, Satoshi included.
 
 The scanner only reads public chain data. It never asks for private keys, seed words or signatures.
 
@@ -59,7 +59,7 @@ Lookups go to an Esplora-compatible API, by default `https://blockstream.info/ap
 - `src/exposure.ts` turns funded and spent output counts into a verdict, with its reason and next step. It is pure and unit-tested.
 - `src/esplora.ts` reads `/address/:address` and `/scripthash/:hash` with a timeout and validates the response.
 - `src/presets.ts` holds the famous-wallet keys.
-- `src/map.ts` draws the key map: output-type rings, wallet nodes, hover cards and the camera that flies to each entry during a check. It is a single canvas, paused off screen, and holds still for visitors who prefer reduced motion.
+- `src/map.ts` draws the key map: one ring per output type, every wallet on the ring of its type, constellations and cards on hover, and the camera that flies to each entry during a check. It is a single canvas, paused off screen, and holds still for visitors who prefer reduced motion.
 - `src/main.ts` is the page. Data from the API is always rendered as text, never as HTML.
 
 ## Built with
