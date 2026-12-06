@@ -150,7 +150,8 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
   const most = Math.log10(Math.max(1, Math.max(...RICH.map((r) => r.sats))));
   const least = Math.log10(Math.max(1, Math.min(...RICH.map((r) => r.sats))));
   for (const r of RICH) {
-    if (nodes.has(r.address)) continue;
+    // Addresses emptied between the dump and their check have nothing to show.
+    if (nodes.has(r.address) || r.sats === 0) continue;
     const ring = ringOf(r.address, r.status);
     if (ring === null) continue;
     const sample = SAMPLES.has(r.address);
