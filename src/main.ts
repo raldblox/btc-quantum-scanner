@@ -58,6 +58,42 @@ const map = createMap($<HTMLCanvasElement>('field'), $('map-card'), (id, preset)
 });
 hudBtn.addEventListener('click', () => showResults());
 
+// The hero search: one address or key at a time, like a search box.
+const search = $<HTMLFormElement>('search');
+const q = $<HTMLInputElement>('q');
+const searchMsg = $<HTMLParagraphElement>('search-msg');
+const SAFE_NOTE = searchMsg.textContent ?? '';
+q.addEventListener('input', () => {
+  searchMsg.textContent = SAFE_NOTE;
+  searchMsg.classList.remove('warn');
+});
+search.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const value = q.value.trim();
+  const problem = !value ? 'Paste an address or public key first.' : secretWarning(value) ?? (ringOf(value) === null ? "That isn't a Bitcoin address or public key. Check for a missing or extra character." : null);
+  if (problem) {
+    searchMsg.textContent = problem;
+    searchMsg.classList.add('warn');
+    if (secretWarning(value)) q.value = '';
+    q.focus();
+    return;
+  }
+  textarea.value = value;
+  form.requestSubmit();
+});
+$('try').replaceChildren(
+  ...PRESETS.map((p) => {
+    const b = el('button', 'chip', p.title);
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      q.value = p.entries.length === 1 ? p.entries[0]!.input : '';
+      textarea.value = p.entries.map((e) => e.input).join('\n');
+      form.requestSubmit();
+    });
+    return b;
+  }),
+);
+
 $('presets').replaceChildren(
   ...PRESETS.map((p) => {
     const b = el('button', 'preset');
@@ -232,6 +268,16 @@ function render(): void {
     if (r.result) map.update(idOf(r), { state: r.result.status, balance: `${formatBtc(r.result.balanceSats)} BTC` });
     else if (r.error) map.update(idOf(r), { state: 'error', balance: undefined });
   }
+}
+
+/** Recognizes things that must never be pasted: private keys (WIF, xprv, raw hex) and seed phrases. */
+function secretWarning(v: string): string | null {
+  const msg = 'That looks like a private key or seed words. Never paste those anywhere. Move the coins to a new wallet if anyone else has seen them. This page only needs an address.';
+  if (/^[5KLc9][1-9A-HJ-NP-Za-km-z]{50,51}$/.test(v)) return msg;
+  if (/^[xyzt]prv[1-9A-HJ-NP-Za-km-z]{100,}$/.test(v)) return msg;
+  if (/^(0x)?[0-9a-fA-F]{64}$/.test(v)) return 'That looks like a transaction ID or a raw private key. If it is a private key, never paste it anywhere. This page checks addresses and public keys.';
+  if (/^([a-z]+\s+){11,23}[a-z]+$/i.test(v)) return msg;
+  return null;
 }
 
 function idOf(r: Row): string {

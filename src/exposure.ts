@@ -122,7 +122,7 @@ export function assess(parsed: ParsedAddress, info: AddressInfo): Assessment {
       status: 'unknown',
       balanceSats,
       exposedSats: 0,
-      reason: 'This witness version is not defined yet, so its quantum exposure cannot be judged.',
+      reason: 'This witness version is not defined yet, so its exposure cannot be judged.',
       action: 'Check with your wallet vendor what this address type is.',
     };
   }
@@ -178,7 +178,7 @@ export function assess(parsed: ParsedAddress, info: AddressInfo): Assessment {
       balanceSats,
       exposedSats: 0,
       reason:
-        'Never spent from, so only a hash of the key is public. A quantum computer has nothing to work on while the coins sit still, unless the same key was published somewhere else (check it by public key).',
+        'Never spent from, so only a hash of the key is public. An attacker who can break the signature curve has nothing to work on while the coins sit still, unless the same key was published somewhere else (check it by public key).',
       action: 'Safe at rest. When you spend, move the whole balance in one transaction, with any change going to a fresh address.',
     };
   }

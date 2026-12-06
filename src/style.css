@@ -75,13 +75,54 @@ h1, h2, h3 { font-family: var(--sans); font-weight: 400; letter-spacing: -0.025e
 .nav-cta:hover { background: #fff; }
 
 /* Hero: the field of keys and its horizon glow. */
-.hero { position: relative; height: clamp(680px, 100svh, 1000px); display: flex; flex-direction: column; align-items: center; padding: 104px max(5vw, 20px) 0; overflow: hidden; isolation: isolate; }
+.hero { position: relative; height: clamp(760px, 100svh, 1040px); display: flex; flex-direction: column; align-items: center; padding: 104px max(5vw, 20px) 0; overflow: hidden; isolation: isolate; }
 .hero::before { content: ''; position: absolute; inset: 0; z-index: -2; background: radial-gradient(120% 60% at 50% 100%, rgb(255 255 255 / 0.03), transparent 70%); }
 #field { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; touch-action: pan-y; }
+.search { pointer-events: auto; }
 .hero-copy, .map-legend, .map-hud { pointer-events: none; transition: opacity 0.6s var(--ease), transform 0.6s var(--ease); }
 .map-hud button { pointer-events: auto; }
-.hero.is-zoomed .hero-copy { opacity: 0.18; transform: translateY(-12px); }
+.hero-copy > h1, .hero-copy > .lede, .search-try, .search-msg { transition: opacity 0.6s var(--ease); }
+.hero.is-zoomed .hero-copy > h1, .hero.is-zoomed .hero-copy > .lede, .hero.is-zoomed .search-try, .hero.is-zoomed .search-msg { opacity: 0.15; }
 .hero.is-zoomed .map-legend { opacity: 0; }
+
+/* Card for the wallet that has attention; the map draws its leader line. */
+.map-card {
+  position: absolute; left: 0; top: 0; z-index: 2; width: min(290px, calc(100% - 24px)); padding: 12px 14px 13px;
+  border: 1px solid var(--line-2); border-radius: 6px; background: rgb(22 23 26 / 0.92);
+  pointer-events: none; box-shadow: 0 14px 32px rgb(0 0 0 / 0.5); transition: opacity 0.2s;
+}
+.mc-top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.mc-top svg { fill: var(--violet); flex: none; }
+.map-card[data-ring='on'] .mc-top svg { fill: var(--red); }
+.mc-tag { font: 11px/1.4 var(--mono); letter-spacing: 0.02em; color: var(--mute); }
+.mc-title { display: block; font-weight: 500; font-size: 15px; line-height: 1.35; }
+.mc-note { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: var(--mute); overflow-wrap: anywhere; }
+.mc-state { margin: 10px 0 0; font: 11px/1.4 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--violet); }
+.mc-state:empty { display: none; }
+.mc-state[data-state='exposed'] { color: var(--red); }
+.mc-state[data-state='spent'] { color: var(--amber); }
+.mc-state[data-state='unused'], .mc-state[data-state='error'], .mc-state[data-state='queued'] { color: var(--mute); }
+.mc-state[data-state='pending'] { color: var(--ink); }
+
+/* Hero search */
+.search { width: min(640px, 100%); margin: 28px auto 0; }
+.search-box {
+  display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 18px; border: 1px solid var(--line-2); border-radius: 999px;
+  background: rgb(18 19 22 / 0.9); box-shadow: 0 10px 30px rgb(0 0 0 / 0.35); transition: border-color 0.2s, box-shadow 0.2s;
+}
+.search-box:focus-within { border-color: rgb(163 171 255 / 0.6); box-shadow: 0 0 0 4px rgb(163 171 255 / 0.12), 0 10px 30px rgb(0 0 0 / 0.35); }
+.search-box svg { color: var(--mute); flex: none; }
+.search-box input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 10px 0; font: 15px/1.4 var(--mono); box-shadow: none !important; }
+.search-box input::placeholder { color: var(--faint); font-family: var(--sans); font-size: 16px; }
+.search-box button { border-radius: 999px; min-height: 42px; padding: 0 22px; }
+.search-msg { margin: 12px 0 0; font-size: 13px; color: var(--mute); }
+.search-msg.warn { color: var(--red); }
+.search-try { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin: 14px 0 0; font: 11px/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); }
+#try { display: contents; }
+.chip { min-height: 32px; padding: 0 12px; border-radius: 999px; font: 400 13px var(--sans); letter-spacing: 0; text-transform: none; color: var(--ink); background: rgb(255 255 255 / 0.04); border: 1px solid var(--line-2); }
+.chip:hover { background: rgb(255 255 255 / 0.09); border-color: rgb(255 255 255 / 0.3); }
+
+.map-legend { opacity: 0; }
 
 /* Hover card for a node on the map. */
 .map-card {
@@ -112,9 +153,9 @@ h1, h2, h3 { font-family: var(--sans); font-weight: 400; letter-spacing: -0.025e
 .map-hud p { margin: 0; font: 12px/1.5 var(--mono); letter-spacing: 0.04em; color: var(--ink); }
 .map-hud p:empty { display: none; }
 .hero-copy { text-align: center; max-width: 880px; }
-h1 { font-size: clamp(38px, 5.6vw, 68px); font-weight: 400; }
+h1 { font-size: clamp(34px, 5vw, 60px); font-weight: 400; }
 h1 .dim { display: block; }
-.lede { color: var(--mute); font-size: clamp(16px, 1.6vw, 19px); max-width: 48ch; margin: 24px auto 0; text-wrap: pretty; }
+.lede { color: var(--mute); font-size: clamp(15px, 1.4vw, 17px); max-width: 54ch; margin: 24px auto 0; text-wrap: pretty; }
 
 .wrap { position: relative; max-width: 1120px; margin: -24px auto 0; padding: 0 max(4vw, 16px) 72px; }
 
@@ -260,7 +301,9 @@ h2 { font-size: clamp(32px, 4.4vw, 52px); margin-bottom: 20px; }
 }
 @media (max-width: 640px) {
   .nav-links { display: none; }
-  .hero { height: clamp(640px, 100svh, 860px); padding: 96px 20px 0; }
+  .hero { height: clamp(860px, 112svh, 960px); padding: 92px 20px 0; }
+  .search-box button { padding: 0 16px; }
+  .search-box input::placeholder { font-size: 14px; }
   .map-legend { left: 20px; right: 20px; bottom: 36px; max-width: none; }
   .map-legend p { display: none; }
   .map-legend ul { grid-auto-flow: column; justify-content: start; gap: 16px; }

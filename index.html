@@ -5,19 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#0c0d0f" />
-    <title>Quantum Exposure Scanner</title>
+    <title>Bitcoin Exposure Scanner</title>
     <meta
       name="description"
-      content="Check whether a future quantum computer could take your bitcoin. Paste an address or public key and see which coins sit behind a published key. Read-only, no keys needed."
+      content="If Bitcoin's signature cryptography breaks, by a quantum computer or a new attack, coins behind a published public key go first. Paste an address or public key to see where yours stand. Read-only, no keys needed."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Fragment+Mono&family=Outfit:wght@300..600&display=swap" rel="stylesheet" />
   </head>
   <body>
-    <a class="skip" href="#entries">Skip to the scanner</a>
+    <a class="skip" href="#q">Skip to the scanner</a>
     <nav class="topbar" aria-label="Site">
-      <a class="brand" href="#top" aria-label="Quantum Exposure Scanner, top of page">
+      <a class="brand" href="#top" aria-label="Bitcoin Exposure Scanner, top of page">
         <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
           <circle cx="10" cy="10" r="8.5" fill="none" stroke="currentColor" stroke-width="1.2" />
           <circle cx="10" cy="10" r="4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 2" />
@@ -35,19 +35,33 @@
     <header class="hero" id="top">
       <canvas id="field" aria-hidden="true"></canvas>
       <div id="map-card" class="map-card" aria-hidden="true" hidden>
-        <div class="mc-top"><b class="mc-title"></b><span class="mc-tag"></span></div>
+        <div class="mc-top">
+          <svg viewBox="0 0 14 14" width="14" height="14"><circle cx="7" cy="2.5" r="1.4" /><circle cx="2.5" cy="10.5" r="1.4" /><circle cx="11.5" cy="10.5" r="1.4" /></svg>
+          <span class="mc-tag"></span>
+        </div>
+        <b class="mc-title"></b>
         <p class="mc-note"></p>
         <p class="mc-state"></p>
       </div>
       <div class="hero-copy">
-        <h1>Can a quantum computer <span class="dim">take your bitcoin?</span></h1>
+        <h1>If Bitcoin's cryptography breaks, <span class="dim">which coins go first?</span></h1>
         <p class="lede">
-          Paste an address or public key. You'll see which coins already sit behind a published key, and what to do about them.
-          This page only reads the public blockchain. It never asks for private keys or seed words, and nobody honest ever will.
+          A quantum computer, or a new attack on the curve Bitcoin signs with, would turn a public key into its private key.
+          Coins whose key is already on the blockchain go first. Check where yours stand.
         </p>
+        <form id="search" class="search" role="search" autocomplete="off" novalidate>
+          <label for="q" class="sr-only">Bitcoin address or public key</label>
+          <div class="search-box">
+            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="m13 13 4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
+            <input id="q" type="text" spellcheck="false" autocapitalize="off" enterkeyhint="search" placeholder="Paste an address or public key" aria-describedby="search-msg" />
+            <button type="submit">Check</button>
+          </div>
+          <p id="search-msg" class="search-msg" role="status" aria-live="polite">Read-only. Never paste a private key or seed words, here or anywhere.</p>
+          <p class="search-try"><span>Try</span><span id="try"></span></p>
+        </form>
       </div>
       <div class="map-legend">
-        <p>Each ring is an output type, oldest at the center. Point at a node to see the wallet, and select it to check it.</p>
+        <p>Each ring is an output type, oldest at the center, and every wallet sits on the ring of its type. Point at a wallet to see it; select it to check it.</p>
         <ul>
           <li><i class="k-on"></i>Key written on chain</li>
           <li><i class="k-off"></i>Key behind a hash until it spends</li>
@@ -62,7 +76,7 @@
     <main class="wrap">
       <form id="form" class="console frame" autocomplete="off">
         <div class="console-input">
-          <label for="entries" class="label">Addresses or public keys, one per line</label>
+          <label for="entries" class="label">Check a list: addresses or public keys, one per line</label>
           <textarea id="entries" rows="5" wrap="off" spellcheck="false" placeholder="bc1q…&#10;3…  or  1…&#10;04… public key"></textarea>
           <div class="row">
             <button id="scan" type="submit">
@@ -92,7 +106,7 @@
         <h2 id="result-title" class="sr-only">Results</h2>
         <div class="readout frame">
           <div class="readout-main">
-            <p class="label">Exposed to a quantum attack</p>
+            <p class="label">Behind a published key</p>
             <p class="figure"><span id="exposed-btc">0</span> <span class="unit">BTC</span></p>
             <p id="exposed-note" class="hint"></p>
           </div>
@@ -120,8 +134,8 @@
           <h2 id="satoshi-title">Satoshi's coins are <span class="dim">all exposed</span></h2>
           <p>
             In 2009 and 2010, mining rewards were paid to pay-to-public-key outputs, which write the public key itself into the blockchain.
-            Every coin Satoshi mined therefore sits under a key anyone can read. Nobody has moved most of them in over 15 years, so if a
-            quantum computer ever derives those private keys, an attacker will be the first to move them.
+            Every coin Satoshi mined therefore sits under a key anyone can read. Nobody has moved most of them in over 15 years, so if
+            anyone ever derives those private keys, with a quantum computer or a break of the curve itself, they will be the first to move them.
           </p>
           <p class="hint">Check individual early keys with the famous-wallet buttons above, or paste any key from a block explorer.</p>
         </div>
