@@ -2,7 +2,7 @@ import './style.css';
 import { AddressError, parseAddress, TYPE_LABELS, type ParsedAddress } from './address';
 import { DEFAULT_ENDPOINT, fetchAddressInfo, fetchScripthashInfo, LookupError } from './esplora';
 import { assess, assessKey, formatBtc, FRESH, summarize, type Assessment, type KeyPart, type Status } from './exposure';
-import { startField } from './field';
+import { createMap, normalize, ringOf } from './map';
 import { PRESETS } from './presets';
 import { keyTargets, parsePublicKey, type PublicKey } from './pubkey';
 
@@ -44,7 +44,19 @@ let rows: Row[] = [];
 let controller: AbortController | undefined;
 
 endpoint.value = readStore() ?? DEFAULT_ENDPOINT;
-startField($<HTMLCanvasElement>('field'));
+const hero = $<HTMLElement>('top');
+const hud = $<HTMLParagraphElement>('hud-text');
+const hudBtn = $<HTMLButtonElement>('hud-go');
+const map = createMap($<HTMLCanvasElement>('field'), $('map-card'), (id, preset) => {
+  const i = rows.findIndex((r) => idOf(r) === id && (r.result || r.error));
+  if (i >= 0) {
+    showRow(i);
+  } else if (preset !== undefined) {
+    textarea.value = PRESETS[preset]!.entries.map((e) => e.input).join('\n');
+    form.requestSubmit();
+  }
+});
+hudBtn.addEventListener('click', () => showResults());
 
 $('presets').replaceChildren(
   ...PRESETS.map((p) => {
@@ -116,25 +128,52 @@ async function run(): Promise<void> {
   scanBtn.disabled = true;
   $('results').setAttribute('aria-busy', 'true');
   toolMsg.textContent = '';
+  hudBtn.hidden = true;
   $('results').hidden = false;
-  render();
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  $('results').scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
-
   const todo = rows.filter((r) => r.address || r.key);
+  map.prepare(todo.map((r) => ({ id: idOf(r), ring: ringOf(r.input) ?? 0, title: r.name ?? shorten(r.input), note: noteOf(r) })));
+  render();
+
+  // Bring the map into view, then fly to each entry and analyse it there.
+  if (scrollY > hero.offsetHeight * 0.3) {
+    scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' });
+    await pause(calm() ? 0 : 700);
+  }
   for (const [i, row] of todo.entries()) {
+    if (signal.aborted) return;
+    const label = row.name ?? shorten(row.input);
     progress.textContent = `Checking ${i + 1} of ${todo.length}…`;
+    hud.textContent = `Checking ${i + 1} of ${todo.length} · ${label}`;
+    map.update(idOf(row), { state: 'pending' });
+    await map.focus(idOf(row));
+    if (signal.aborted) return;
     try {
       row.result = row.key ? await checkKey(base, row.key, signal) : assess(row.address!, await fetchAddressInfo(base, row.address!.address, signal));
     } catch (err) {
       if (signal.aborted) return;
       row.error = err instanceof LookupError ? err.message : 'The lookup failed. Try again.';
     }
+    if (row.key && row.result?.parts) {
+      const status = row.result.status;
+      map.link(
+        idOf(row),
+        row.result.parts.flatMap((p) =>
+          p.address
+            ? [{ id: p.address, ring: ringOf(p.address) ?? 1, title: p.label, note: p.address, state: p.balanceSats > 0 ? status : ('unused' as const), balance: `${formatBtc(p.balanceSats)} BTC` }]
+            : [],
+        ),
+      );
+    }
     reconcile();
     render();
-    if (i < todo.length - 1) await pause(200);
+    await pause(calm() ? 0 : 650);
   }
+  if (signal.aborted) return;
+  await map.focus(null);
+  const s = summarize(rows.flatMap((r) => (r.result && !r.coveredBy ? [r.result] : [])));
   progress.textContent = todo.length ? 'Done.' : '';
+  hud.textContent = todo.length ? `Done · ${formatBtc(s.exposedSats)} BTC exposed across ${todo.length} ${todo.length === 1 ? 'entry' : 'entries'}` : '';
+  hudBtn.hidden = !todo.length;
   $('results').setAttribute('aria-busy', 'false');
   scanBtn.disabled = false;
 }
@@ -188,6 +227,37 @@ function render(): void {
   $('lg-exposed').textContent = `${formatBtc(s.exposedSats)} BTC`;
   $('lg-hidden').textContent = `${formatBtc(s.hiddenSats)} BTC`;
   list.replaceChildren(...rows.map(renderRow));
+  for (const r of rows) {
+    if (!r.address && !r.key) continue;
+    if (r.result) map.update(idOf(r), { state: r.result.status, balance: `${formatBtc(r.result.balanceSats)} BTC` });
+    else if (r.error) map.update(idOf(r), { state: 'error', balance: undefined });
+  }
+}
+
+function idOf(r: Row): string {
+  return r.key?.hex ?? r.address?.address ?? normalize(r.input);
+}
+
+function noteOf(r: Row): string {
+  if (r.key) return `Public key, ${r.key.compressed ? 'compressed' : 'uncompressed'}`;
+  return r.address ? TYPE_LABELS[r.address.type] : '';
+}
+
+function calm(): boolean {
+  return matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function showResults(): void {
+  $('results').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
+}
+
+function showRow(i: number): void {
+  const li = list.children[i] as HTMLElement | undefined;
+  if (!li) return showResults();
+  li.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'center' });
+  li.classList.remove('flash');
+  void li.offsetWidth;
+  li.classList.add('flash');
 }
 
 function renderRow(row: Row): HTMLLIElement {

@@ -34,12 +34,28 @@
 
     <header class="hero" id="top">
       <canvas id="field" aria-hidden="true"></canvas>
+      <div id="map-card" class="map-card" aria-hidden="true" hidden>
+        <div class="mc-top"><b class="mc-title"></b><span class="mc-tag"></span></div>
+        <p class="mc-note"></p>
+        <p class="mc-state"></p>
+      </div>
       <div class="hero-copy">
         <h1>Can a quantum computer <span class="dim">take your bitcoin?</span></h1>
         <p class="lede">
           Paste an address or public key. You'll see which coins already sit behind a published key, and what to do about them.
           This page only reads the public blockchain. It never asks for private keys or seed words, and nobody honest ever will.
         </p>
+      </div>
+      <div class="map-legend">
+        <p>Each ring is an output type, oldest at the center. Point at a node to see the wallet, and select it to check it.</p>
+        <ul>
+          <li><i class="k-on"></i>Key written on chain</li>
+          <li><i class="k-off"></i>Key behind a hash until it spends</li>
+        </ul>
+      </div>
+      <div class="map-hud" aria-hidden="true">
+        <p id="hud-text"></p>
+        <button id="hud-go" type="button" class="ghost small" hidden>See the analysis</button>
       </div>
     </header>
 
