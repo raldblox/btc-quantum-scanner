@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-06
+
+### Added
+
+- Known wallets on the map, grouped and joined into constellations: the Satoshi era, exchanges (Binance, Robinhood, Bitfinex), funds and issuers (BlackRock IBIT, Tether) and hacked and seized coins (U.S. government Bitfinex recovery, Mt. Gox). Every label outside the Satoshi era is an Arkham Intelligence attribution, cited with a link in the wallet's panel.
+- Opening a wallet folds the headline away, moves the search to the top and shows a panel with the full address or key, the verdict, what to do and the label's source. Close it with the button, Escape or a click on open ground.
+
+### Changed
+
+- Pointing at a wallet lifts it off its ring on a stem, lifts the rest of its group partway and draws the group's lines, with a spark running along them. The glow under it is gone.
+- The rings turn slowly and stop while a wallet has attention.
+- After a check the camera stays on the last entry instead of pulling back.
+- The map shows only the rings and their wallets; the filler lattice is gone.
+
 ## [0.4.0] - 2026-12-06
 
 ### Changed

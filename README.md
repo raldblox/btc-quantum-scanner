@@ -12,7 +12,8 @@ The scanner only reads public chain data. It never asks for private keys, seed w
 
 - **Your own addresses.** Legacy `1…`, script `3…`, native SegWit `bc1q…` and Taproot `bc1p…`, on mainnet or testnet.
 - **Any public key** (`02…`, `03…` or `04…`). The scanner checks every output type that can lock coins to that key: pay-to-public-key, legacy, native SegWit and wrapped SegWit. It flags all of them as exposed once the key is on chain.
-- **Famous wallets** with one click: Satoshi's block 1 reward, the block 170 payment from Satoshi to Hal Finney, the genesis key, and a large reused cold-storage address. Every preset key was read from the block it appears in.
+- **Famous wallets** with one click: Satoshi's block 1 reward, the block 170 payment from Satoshi to Hal Finney, the genesis key, a Binance cold wallet, a BlackRock IBIT custody address and the U.S. government's Bitfinex recovery wallet. Every Satoshi-era key was read from the block it appears in.
+- **Known wallets on the map**, grouped by owner type. Labels outside the Satoshi era are Arkham Intelligence attributions, not statements by the owners: the exchange, Tether, U.S. government and Mt. Gox labels via [Bitcoin.com News](https://news.bitcoin.com/inside-the-top-12-bitcoin-addresses-who-holds-1-35-million-btc/), and the IBIT addresses from [Arkham's own research](https://arkm.com/research/blackrock-records-six-straight-days-of-btc-inflows-1-5b). Strategy (MicroStrategy) is not on the map: Arkham attributes its holdings but does not publish the addresses.
 
 If you check a public key together with an address made from it, the key's verdict wins and the coins are counted once. That is how the scanner catches the genesis address `1A1zP1…`: the address has never spent, but its key has been public since block 0, so its 57.7 BTC is exposed. The genesis block's own 50 BTC reward can never be spent, so it is left out of every total.
 
@@ -58,8 +59,9 @@ Lookups go to an Esplora-compatible API, by default `https://blockstream.info/ap
 - `src/pubkey.ts` recognizes public keys and derives every output that can lock to one, including the pay-to-public-key script hash Esplora indexes.
 - `src/exposure.ts` turns funded and spent output counts into a verdict, with its reason and next step. It is pure and unit-tested.
 - `src/esplora.ts` reads `/address/:address` and `/scripthash/:hash` with a timeout and validates the response.
-- `src/presets.ts` holds the famous-wallet keys.
-- `src/map.ts` draws the key map: one ring per output type, every wallet on the ring of its type, constellations and cards on hover, and the camera that flies to each entry during a check. It is a single canvas, paused off screen, and holds still for visitors who prefer reduced motion.
+- `src/presets.ts` holds the one-click checks, and `src/wallets.ts` the map's known wallets with their groups and sources.
+- `src/rings.ts` maps an address or key to its output-type ring.
+- `src/map.ts` draws the key map: slowly turning rings, one per output type, every wallet on the ring of its type, group constellations, wallets that lift when pointed at, and the camera that flies to each entry during a check. It is a single canvas, paused off screen, and holds still for visitors who prefer reduced motion.
 - `src/main.ts` is the page. Data from the API is always rendered as text, never as HTML.
 
 ## Built with
