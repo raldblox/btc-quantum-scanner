@@ -14,10 +14,11 @@ The scanner only reads public chain data. It never asks for private keys, seed w
 - **Any public key** (`02…`, `03…` or `04…`). The scanner checks every output type that can lock coins to that key: pay-to-public-key, legacy, native SegWit and wrapped SegWit. It flags all of them as exposed once the key is on chain.
 - **Famous wallets** with one click: Satoshi's block 1 reward, the block 170 payment from Satoshi to Hal Finney, the genesis key, a Binance cold wallet, a BlackRock IBIT custody address and the U.S. government's Bitfinex recovery wallet. Every Satoshi-era key was read from the block it appears in.
 - **Known wallets on the map**, grouped by owner type. Labels outside the Satoshi era are Arkham Intelligence attributions, not statements by the owners: the exchange, Tether, U.S. government and Mt. Gox labels via [Bitcoin.com News](https://news.bitcoin.com/inside-the-top-12-bitcoin-addresses-who-holds-1-35-million-btc/), and the IBIT addresses from [Arkham's own research](https://arkm.com/research/blackrock-records-six-straight-days-of-btc-inflows-1-5b). Strategy (MicroStrategy) is not on the map: Arkham attributes its holdings but does not publish the addresses.
+- **The largest addresses**, as dots on their rings: the 1,000 biggest by balance from [Blockchair's daily address dump](https://gz.blockchair.com/bitcoin/addresses/), topped up with the largest 40 of any type that falls short (Taproot). The largest of each output type is named as a sample wallet. Each shows its verdict on the snapshot date; opening one checks it live. They answer the pointer only while a wallet is open, so they never crowd out the named wallets.
 
 If you check a public key together with an address made from it, the key's verdict wins and the coins are counted once. That is how the scanner catches the genesis address `1A1zP1…`: the address has never spent, but its key has been public since block 0, so its 57.7 BTC is exposed. The genesis block's own 50 BTC reward can never be spent, so it is left out of every total.
 
-Results can be copied as a table for a spreadsheet, or shared as a link that reruns the same check. The link contains the addresses.
+Everything checked during a visit is listed under the map. The list can be copied as a table for a spreadsheet, or shared as a link that reruns the same checks. The link contains the addresses.
 
 ## How the verdicts work
 
@@ -60,8 +61,9 @@ Lookups go to an Esplora-compatible API, by default `https://blockstream.info/ap
 - `src/exposure.ts` turns funded and spent output counts into a verdict, with its reason and next step. It is pure and unit-tested.
 - `src/esplora.ts` reads `/address/:address` and `/scripthash/:hash` with a timeout and validates the response.
 - `src/presets.ts` holds the one-click checks, and `src/wallets.ts` the map's known wallets with their groups and sources.
-- `src/rings.ts` maps an address or key to its output-type ring.
-- `src/map.ts` draws the key map: slowly turning rings, one per output type, every wallet on the ring of its type, group constellations, wallets that lift when pointed at, and the camera that flies to each entry during a check. It is a single canvas, paused off screen, and holds still for visitors who prefer reduced motion.
+- `src/rings.ts` gives an address or key its output type and its ring: key public from the start (P2PK, Taproot), key revealed by spending or reuse, or key still hashed. The first two are long exposure, open to an attack that takes any amount of time; the last is short exposure, open only in the minutes between a spend and its block.
+- `src/rich.ts` loads the largest-address snapshot in `src/data/rich.json`, which `scripts/richlist.ts` rebuilds.
+- `src/map.ts` draws the key map: slowly turning rings, one per exposure class, every wallet on its ring among the largest addresses (a wallet moves inward when a live check finds its key revealed), a wallet that lifts when pointed at and raises what is near it, joined by lines that fade with distance, and the camera that flies to each entry during a check. It is a single canvas, paused off screen, and holds still for visitors who prefer reduced motion.
 - `src/main.ts` is the page. Data from the API is always rendered as text, never as HTML.
 
 ## Built with

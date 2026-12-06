@@ -2,6 +2,32 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-12-06
+
+### Added
+
+- The largest bitcoin addresses on their rings, from Blockchair's address dump of 6 December 2026. Each shows its verdict from that day and is checked live when opened. They respond to the pointer only while a wallet is open. The snapshot script saves what it has when the lookup API rate-limits it, and a later run checks the rest.
+- Every address type has a sample wallet: its largest address, named and always pointable.
+- Bitcoin sits at the center as the mass the rings orbit, and each ring turns at its own pace, inner ones faster.
+- A shorter hero: "Which bitcoin goes first?", one line of description, a shorter search placeholder and safety note, and the examples without a label.
+- A diagram in "How the verdicts work" shows why a visible public key is the weak point: a private key is a number of steps around the curve, and only someone who can count them back can take the coins.
+
+### Changed
+- Copy holds to facts: the hero and description say a quantum computer could take exposed coins if one is ever built, the Satoshi section speaks of coins attributed to Satoshi and drops the claim about who moves them first, "safe at rest" becomes "key not yet public", and the exposure figure now cites CoinShares' lower count beside Project Eleven's.
+- Verdict advice explains why to move coins (to put the key back behind a hash) instead of telling holders what to do, and no longer assumes early miners are gone.
+- The panel's results button is now "Compare your N checks", shown once there are two, and the list it leads to has a visible heading.
+
+- The rings sit closer together, so a lifted wallet raises its neighbors. How far each dot and address rises, and how strongly it is joined to the wallet, fades with distance.
+- Opening a wallet puts its address or key in the search box.
+- The rings are exposure classes, not output types: key public from the start (P2PK, Taproot), key revealed by spending or reuse, and key still hashed. The first two are long exposure, the last short exposure. A wallet moves inward when a live check finds its key revealed. Output type moves to the wallet's label and panel. The two long-exposure rings are drawn with hollow dots; red only marks exposed coins.
+- Each ring is a belt: its dust and wallets scatter either side of the line, like an asteroid belt, so wallets are easier to pick out. A lifted wallet joins its neighbors with solid hairlines that reach into the next belt, and each neighbor joins its two nearest. A heavier colored line still joins a public key to its own addresses.
+- Dots are round and filled; the hollow dots and the ring labels are gone. A public key's empty addresses are no longer drawn on the map.
+- Checks add up over a visit instead of replacing each other.
+
+### Removed
+
+- The "Check a list" box and the famous-wallet buttons below the map. The search box and the Try buttons cover both. The lookup server setting moved to the bottom of the page.
+
 ## [0.6.0] - 2026-12-06
 
 ### Changed
