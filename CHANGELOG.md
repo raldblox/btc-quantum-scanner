@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-06
+
+### Changed
+
+- Only the wallet under the pointer lifts, with the ring around it. Open ground no longer swells on its own.
+- The open-wallet panel sits on the left, as in map apps, with the wallet in the open ground to its right.
+- Color has one meaning on the map: red is coins behind a public key already on chain. Rings, unchecked wallets and safe verdicts are white.
+- Ring labels read down the front of the rings like a ruler, one line each: type, year and whether the key is on chain or hashed.
+
+### Removed
+
+- The group constellation lines and the lines between raised dots.
+
 ## [0.5.1] - 2026-12-06
 
 ### Fixed
@@ -22,7 +35,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
-- Pointing at a wallet lifts it off its ring on a stem, lifts the rest of its group partway and draws the group's lines, with a spark running along them. The glow under it is gone.
+- Pointing at a wallet lifts it off its ring. The glow under it is gone.
 - The rings turn slowly and stop while a wallet has attention.
 - After a check the camera stays on the last entry instead of pulling back.
 - The map shows only the rings and their wallets; the filler lattice is gone.
