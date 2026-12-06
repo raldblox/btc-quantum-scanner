@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.7.3] - 2026-12-07
+
+### Fixed
+
+- Busy wallets whose lifetime totals pass 2^53 satoshis (about 90 million BTC received) failed with "Unexpected response from the API". Lookups now read every count and sum exactly and work out the balance from exact values; lifetime totals that large show in whole BTC.
+
+### Changed
+
+- The largest-address snapshot is complete: all 1,034 addresses (the 1,000 largest, with Taproot topped up to 40) are checked. Of their 6,170,788 BTC, 3,231,054 BTC sit behind a public key. Four addresses emptied between the dump and their check, and are left off the map.
+
 ## [0.7.2] - 2026-12-06
 
 ### Fixed
