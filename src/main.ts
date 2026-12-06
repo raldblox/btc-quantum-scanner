@@ -2,9 +2,10 @@ import './style.css';
 import { AddressError, parseAddress, TYPE_LABELS, type ParsedAddress } from './address';
 import { DEFAULT_ENDPOINT, fetchAddressInfo, fetchScripthashInfo, LookupError } from './esplora';
 import { assess, assessKey, formatBtc, FRESH, summarize, type Assessment, type KeyPart, type Status } from './exposure';
-import { createMap, normalize, ringOf } from './map';
+import { createMap, normalize, RINGS, ringOf } from './map';
 import { PRESETS } from './presets';
 import { keyTargets, parsePublicKey, type PublicKey } from './pubkey';
+import { GROUPS, WALLETS } from './wallets';
 
 const MAX_ENTRIES = 50;
 const STORE_KEY = 'qscan.endpoint';
@@ -38,25 +39,45 @@ const progress = $<HTMLSpanElement>('progress');
 const list = $<HTMLOListElement>('list');
 const toolMsg = $<HTMLSpanElement>('tool-msg');
 
-/** Friendly names for preset entries, so famous keys read as names in the results. */
-const names = new Map(PRESETS.flatMap((p) => p.entries.map((e) => [e.input, e.name] as const)));
+/** Friendly names for known wallets, so famous keys read as names in the results. */
+const names = new Map([...WALLETS.map((w) => [w.input, w.name] as const), ...PRESETS.flatMap((p) => p.entries.map((e) => [e.input, e.name] as const))]);
+const known = new Map(WALLETS.map((w) => [normalize(w.input), w]));
+/** Every entry checked this visit, by key or address, so any checked node on the map can be reopened. */
+const cache = new Map<string, Row>();
 let rows: Row[] = [];
 let controller: AbortController | undefined;
+/** The wallet open in the panel, and whether a running check should keep flying the camera to each entry. */
+let openId: string | null = null;
+let follow = true;
 
 endpoint.value = readStore() ?? DEFAULT_ENDPOINT;
 const hero = $<HTMLElement>('top');
-const hud = $<HTMLParagraphElement>('hud-text');
-const hudBtn = $<HTMLButtonElement>('hud-go');
-const map = createMap($<HTMLCanvasElement>('field'), $('map-card'), (id, preset) => {
-  const i = rows.findIndex((r) => idOf(r) === id && (r.result || r.error));
-  if (i >= 0) {
-    showRow(i);
-  } else if (preset !== undefined) {
-    textarea.value = PRESETS[preset]!.entries.map((e) => e.input).join('\n');
+const detail = $<HTMLElement>('detail');
+const map = createMap($<HTMLCanvasElement>('field'), detail, {
+  pick(id) {
+    const done = cache.get(id);
+    if (done) {
+      void open(id);
+      $('d-name').focus({ preventScroll: true });
+      return;
+    }
+    const input = known.get(id)?.input ?? id;
+    q.value = input.length > 70 ? '' : input;
+    textarea.value = input;
     form.requestSubmit();
-  }
+  },
+  empty() {
+    if (openId) close();
+  },
 });
-hudBtn.addEventListener('click', () => showResults());
+$('d-close').addEventListener('click', () => {
+  close();
+  q.focus({ preventScroll: true });
+});
+$('d-all').addEventListener('click', () => showResults());
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && openId) close();
+});
 
 // The hero search: one address or key at a time, like a search box.
 const search = $<HTMLFormElement>('search');
@@ -164,9 +185,9 @@ async function run(): Promise<void> {
   scanBtn.disabled = true;
   $('results').setAttribute('aria-busy', 'true');
   toolMsg.textContent = '';
-  hudBtn.hidden = true;
   $('results').hidden = false;
   const todo = rows.filter((r) => r.address || r.key);
+  follow = true;
   map.prepare(todo.map((r) => ({ id: idOf(r), ring: ringOf(r.input) ?? 0, title: r.name ?? shorten(r.input), note: noteOf(r) })));
   render();
 
@@ -177,11 +198,9 @@ async function run(): Promise<void> {
   }
   for (const [i, row] of todo.entries()) {
     if (signal.aborted) return;
-    const label = row.name ?? shorten(row.input);
     progress.textContent = `Checking ${i + 1} of ${todo.length}…`;
-    hud.textContent = `Checking ${i + 1} of ${todo.length} · ${label}`;
     map.update(idOf(row), { state: 'pending' });
-    await map.focus(idOf(row));
+    if (follow) await open(idOf(row));
     if (signal.aborted) return;
     try {
       row.result = row.key ? await checkKey(base, row.key, signal) : assess(row.address!, await fetchAddressInfo(base, row.address!.address, signal));
@@ -189,6 +208,7 @@ async function run(): Promise<void> {
       if (signal.aborted) return;
       row.error = err instanceof LookupError ? err.message : 'The lookup failed. Try again.';
     }
+    if (row.result) cache.set(idOf(row), row);
     if (row.key && row.result?.parts) {
       const status = row.result.status;
       map.link(
@@ -205,11 +225,8 @@ async function run(): Promise<void> {
     await pause(calm() ? 0 : 650);
   }
   if (signal.aborted) return;
-  await map.focus(null);
-  const s = summarize(rows.flatMap((r) => (r.result && !r.coveredBy ? [r.result] : [])));
+  // The camera stays on the last entry: the visitor closes the panel or clicks open ground to step back.
   progress.textContent = todo.length ? 'Done.' : '';
-  hud.textContent = todo.length ? `Done · ${formatBtc(s.exposedSats)} BTC exposed across ${todo.length} ${todo.length === 1 ? 'entry' : 'entries'}` : '';
-  hudBtn.hidden = !todo.length;
   $('results').setAttribute('aria-busy', 'false');
   scanBtn.disabled = false;
 }
@@ -268,6 +285,74 @@ function render(): void {
     if (r.result) map.update(idOf(r), { state: r.result.status, balance: `${formatBtc(r.result.balanceSats)} BTC` });
     else if (r.error) map.update(idOf(r), { state: 'error', balance: undefined });
   }
+  if (openId) fillDetail(openId);
+}
+
+/** Opens a wallet: the headline folds away, the panel slides in and the camera flies to the node. */
+function open(id: string): Promise<void> {
+  openId = id;
+  hero.classList.add('is-exploring');
+  fillDetail(id);
+  detail.hidden = false;
+  return map.focus(id);
+}
+
+function close(): void {
+  openId = null;
+  follow = false;
+  hero.classList.remove('is-exploring');
+  detail.hidden = true;
+  void map.focus(null);
+}
+
+function fillDetail(id: string): void {
+  const wallet = known.get(id);
+  const row = rows.find((r) => idOf(r) === id) ?? cache.get(id);
+  const input = wallet?.input ?? row?.input ?? id;
+  const key = parsePublicKey(input);
+  const ring = RINGS[ringOf(input) ?? 0]!;
+
+  const tag = $('d-tag');
+  tag.replaceChildren(`${ring.label} · ${ring.year}`);
+  if (ring.keyOnChain) tag.append(' · ', el('b', '', 'key on chain'));
+  if (wallet) tag.append(` · ${GROUPS[wallet.group]}`);
+  $('d-name').textContent = wallet?.name ?? row?.name ?? (key ? 'Your public key' : 'Your address');
+  $('d-note').textContent = wallet?.note ?? (row ? noteOf(row) : '');
+  $('d-id').textContent = input;
+  const links = $('d-links');
+  links.replaceChildren();
+  if (!key && ringOf(input) !== null && row?.address?.network !== 'testnet') links.append(link(EXPLORER + input, 'View on a block explorer'));
+
+  const verdict = $('d-verdict');
+  verdict.replaceChildren();
+  const status: Status | 'error' | 'pending' = row?.result?.status ?? (row?.error ? 'error' : 'pending');
+  const pill = el('span', `pill ${status}`);
+  pill.append(el('i', 'dot'), row?.result ? STATUS_LABEL[row.result.status] : row?.error ? 'Not checked' : 'Checking…');
+  verdict.dataset.status = status;
+  verdict.append(pill);
+  if (row?.result) {
+    const fig = el('p', 'figure');
+    fig.append(formatBtc(row.result.balanceSats), ' ', el('span', 'unit', 'BTC'));
+    verdict.append(fig);
+    if (row.coveredBy) verdict.append(el('p', 'hint', `Counted once, under "${row.coveredBy}".`));
+    verdict.append(el('p', 'reason', row.result.reason));
+    if (row.result.parts) verdict.append(renderParts(row.result.parts));
+    const act = el('div', 'action');
+    act.append(el('p', 'action-label', 'What to do'), el('p', '', row.result.action));
+    verdict.append(act);
+  } else if (row?.error) {
+    verdict.append(el('p', 'reason', row.error));
+  }
+
+  const source = $('d-source');
+  source.hidden = !wallet;
+  if (wallet) {
+    source.replaceChildren(wallet.group === 'satoshi' ? '' : 'Label: ');
+    source.append(wallet.source.url ? link(wallet.source.url, wallet.source.label) : wallet.source.label);
+    source.append('. Balance and verdict come from a live lookup.');
+  }
+  $('d-all').hidden = !rows.some((r) => r.result || r.error);
+  map.reframe();
 }
 
 /** Recognizes things that must never be pasted: private keys (WIF, xprv, raw hex) and seed phrases. */
@@ -295,15 +380,6 @@ function calm(): boolean {
 
 function showResults(): void {
   $('results').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
-}
-
-function showRow(i: number): void {
-  const li = list.children[i] as HTMLElement | undefined;
-  if (!li) return showResults();
-  li.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'center' });
-  li.classList.remove('flash');
-  void li.offsetWidth;
-  li.classList.add('flash');
 }
 
 function renderRow(row: Row): HTMLLIElement {

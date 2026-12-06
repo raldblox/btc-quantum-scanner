@@ -34,21 +34,16 @@
 
     <header class="hero" id="top">
       <canvas id="field" aria-hidden="true"></canvas>
-      <div id="map-card" class="map-card" aria-hidden="true" hidden>
-        <div class="mc-top">
-          <svg viewBox="0 0 14 14" width="14" height="14"><circle cx="7" cy="2.5" r="1.4" /><circle cx="2.5" cy="10.5" r="1.4" /><circle cx="11.5" cy="10.5" r="1.4" /></svg>
-          <span class="mc-tag"></span>
-        </div>
-        <b class="mc-title"></b>
-        <p class="mc-note"></p>
-        <p class="mc-state"></p>
-      </div>
       <div class="hero-copy">
-        <h1>If Bitcoin's cryptography breaks, <span class="dim">which coins go first?</span></h1>
-        <p class="lede">
-          A quantum computer, or a new attack on the curve Bitcoin signs with, would turn a public key into its private key.
-          Coins whose key is already on the blockchain go first. Check where yours stand.
-        </p>
+        <div class="intro">
+          <div>
+            <h1>If Bitcoin's cryptography breaks, <span class="dim">which coins go first?</span></h1>
+            <p class="lede">
+              A quantum computer, or a new attack on the curve Bitcoin signs with, would turn a public key into its private key.
+              Coins whose key is already on the blockchain go first. Check where yours stand.
+            </p>
+          </div>
+        </div>
         <form id="search" class="search" role="search" autocomplete="off" novalidate>
           <label for="q" class="sr-only">Bitcoin address or public key</label>
           <div class="search-box">
@@ -61,16 +56,29 @@
         </form>
       </div>
       <div class="map-legend">
-        <p>Each ring is an output type, oldest at the center, and every wallet sits on the ring of its type. Point at a wallet to see it; select it to check it.</p>
+        <p>Each ring is an output type, oldest at the center, and every wallet sits on the ring of its type. Known wallets are joined by group. Point at one to lift it; select it to check it.</p>
         <ul>
           <li><i class="k-on"></i>Key written on chain</li>
           <li><i class="k-off"></i>Key behind a hash until it spends</li>
         </ul>
       </div>
-      <div class="map-hud" aria-hidden="true">
-        <p id="hud-text"></p>
-        <button id="hud-go" type="button" class="ghost small" hidden>See the analysis</button>
-      </div>
+      <aside id="detail" class="detail" aria-labelledby="d-name" hidden>
+        <div class="d-head">
+          <p id="d-tag" class="d-tag"></p>
+          <button id="d-close" class="d-close" type="button" aria-label="Close and go back to the map">
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="m3.5 3.5 9 9m0-9-9 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
+          </button>
+        </div>
+        <div class="d-scroll">
+          <h2 id="d-name" class="d-name" tabindex="-1"></h2>
+          <p id="d-note" class="d-note"></p>
+          <code id="d-id" class="d-id"></code>
+          <p id="d-links" class="d-links"></p>
+          <div id="d-verdict" class="d-verdict"></div>
+          <p id="d-source" class="d-source"></p>
+          <p class="d-foot"><button id="d-all" type="button" class="ghost small">See all results</button></p>
+        </div>
+      </aside>
     </header>
 
     <main class="wrap">
