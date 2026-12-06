@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.7.4] - 2026-12-07
+
+### Changed
+
+- The explorer card is ordered by importance: the verdict, then the balance in large type, the wallet's name, one line on why, and the actions. Address type, ring and the address itself sit in a quiet footer. The card no longer scrolls.
+- "Full report" opens a wallet report under the map, with two diagrams: how an attack would reach the coins (private key, public key, address, coins) and how long the key stays visible. It ends with calm, numbered steps for whoever holds the coins.
+- The hero is shorter: "How exposed is your bitcoin?" and one line.
+- "How the verdicts work" opens with the exposed total from the snapshot: the share of BTC in the 1,034 largest addresses that sits behind a public key already on chain.
+- Binance's notes are dated, since most of the largest address's coins moved out on 7 December 2026.
+
+### Removed
+
+- The lookup history and its comparison table. The wallet report replaces them.
+
+### Fixed
+
+- On phones the card sat partly below the screen; it now stays in view.
+
 ## [0.7.3] - 2026-12-07
 
 ### Fixed
