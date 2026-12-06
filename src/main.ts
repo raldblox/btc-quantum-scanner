@@ -2,6 +2,7 @@ import './style.css';
 import { AddressError, parseAddress, TYPE_LABELS, type ParsedAddress } from './address';
 import { DEFAULT_ENDPOINT, fetchAddressInfo, fetchScripthashInfo, LookupError } from './esplora';
 import { assess, assessKey, formatBtc, FRESH, summarize, type Assessment, type KeyPart, type Status } from './exposure';
+import { startField } from './field';
 import { PRESETS } from './presets';
 import { keyTargets, parsePublicKey, type PublicKey } from './pubkey';
 
@@ -43,12 +44,18 @@ let rows: Row[] = [];
 let controller: AbortController | undefined;
 
 endpoint.value = readStore() ?? DEFAULT_ENDPOINT;
+startField($<HTMLCanvasElement>('field'));
 
 $('presets').replaceChildren(
   ...PRESETS.map((p) => {
     const b = el('button', 'preset');
     b.type = 'button';
-    b.append(el('span', 'preset-title', p.title), el('span', 'preset-note', p.note));
+    const keys = p.entries.filter((e) => parsePublicKey(e.input)).length;
+    const addrs = p.entries.length - keys;
+    const kind = [keys && `${keys} public ${keys === 1 ? 'key' : 'keys'}`, addrs && `${addrs} ${addrs === 1 ? 'address' : 'addresses'}`]
+      .filter(Boolean)
+      .join(', ');
+    b.append(el('span', 'preset-title', p.title), el('span', 'preset-kind', kind), el('span', 'preset-note', p.note));
     b.addEventListener('click', () => {
       textarea.value = p.entries.map((e) => e.input).join('\n');
       form.requestSubmit();
@@ -107,6 +114,7 @@ async function run(): Promise<void> {
   });
 
   scanBtn.disabled = true;
+  $('results').setAttribute('aria-busy', 'true');
   toolMsg.textContent = '';
   $('results').hidden = false;
   render();
@@ -127,6 +135,7 @@ async function run(): Promise<void> {
     if (i < todo.length - 1) await pause(200);
   }
   progress.textContent = todo.length ? 'Done.' : '';
+  $('results').setAttribute('aria-busy', 'false');
   scanBtn.disabled = false;
 }
 
@@ -192,7 +201,9 @@ function renderRow(row: Row): HTMLLIElement {
   const code = el('code', 'addr', row.key ? shorten(row.input) : row.input);
   if (row.key) code.title = row.input;
   id.append(code);
-  top.append(id, el('span', `pill ${status}`, row.result ? STATUS_LABEL[row.result.status] : row.error ? 'Not checked' : 'Checking…'));
+  const pill = el('span', `pill ${status}`);
+  pill.append(el('i', 'dot'), row.result ? STATUS_LABEL[row.result.status] : row.error ? 'Not checked' : 'Checking…');
+  top.append(id, pill);
   li.append(top);
 
   const meta = el('p', 'meta');
