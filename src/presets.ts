@@ -1,19 +1,13 @@
-import { GENESIS_PUBKEY as GENESIS } from './pubkey';
+import { GENESIS_PUBKEY } from './pubkey';
+import { BLOCK1, BLOCK9, HAL } from './wallets';
 
-/** Well-known wallets anyone can check. Every key here was read from the block it appears in. */
+/** One-click checks. Every Satoshi-era key here was read from the block it appears in; see wallets.ts for the rest. */
 export interface Preset {
   id: string;
   title: string;
   note: string;
   entries: { input: string; name: string }[];
 }
-
-const BLOCK1 =
-  '0496b538e853519c726a2c91e61ec11600ae1390813a627c66fb8be7947be63c52da7589379515d4e0a604f8141781e62294721166bf621e73a82cbf2342c858ee';
-const BLOCK9 =
-  '0411db93e1dcdb8a016b49840f8c53bc1eb68a382e97b1482ecad7b148a6909a5cb2e0eaddfb84ccf9744464f82e160bfa9b8b64f9d4c03f999b8643f656b412a3';
-const HAL =
-  '04ae1a62fe09c5f51b13905f07f06b99a2f7159b2225f374cd378d71302fa28414e7aab37397f554a7df5f142c21c1b7303b8a0626f1baded5c72a704f7e6cd84c';
 
 export const PRESETS: Preset[] = [
   {
@@ -27,20 +21,32 @@ export const PRESETS: Preset[] = [
     title: 'The first payment',
     note: 'Block 170: Satoshi sent Hal Finney 10 BTC.',
     entries: [
-      { input: BLOCK9, name: 'Satoshi: block 9 key, the sender' },
-      { input: HAL, name: 'Hal Finney: the receiving key' },
+      { input: BLOCK9, name: 'Satoshi: block 9 key' },
+      { input: HAL, name: 'Hal Finney: block 170 key' },
     ],
   },
   {
     id: 'genesis',
     title: 'The genesis key',
     note: 'Its key also controls the 1A1zP1… address.',
-    entries: [{ input: GENESIS, name: 'Genesis block key' }],
+    entries: [{ input: GENESIS_PUBKEY, name: 'Genesis block key' }],
   },
   {
-    id: 'reused',
-    title: 'A big reused address',
-    note: 'Cold storage that has spent before.',
-    entries: [{ input: '34xp4vRoCGJym3xR7yCVPFHoCNxv4Twseo', name: 'Large 3… cold-storage address' }],
+    id: 'binance',
+    title: 'Binance cold wallet',
+    note: 'The largest single address, per Arkham Intelligence.',
+    entries: [{ input: '34xp4vRoCGJym3xR7yCVPFHoCNxv4Twseo', name: 'Binance cold wallet' }],
+  },
+  {
+    id: 'ibit',
+    title: 'BlackRock IBIT',
+    note: 'An iShares Bitcoin Trust custody address, per Arkham.',
+    entries: [{ input: 'bc1qvlk0r584m74kyf6tdq8r8es43w0e4y20sm2whg', name: 'BlackRock IBIT custody' }],
+  },
+  {
+    id: 'usgov',
+    title: 'U.S. government',
+    note: 'Recovered from the 2016 Bitfinex hack, per Arkham.',
+    entries: [{ input: 'bc1qazcm763858nkj2dj986etajv6wquslv8uxwczt', name: 'U.S. government: Bitfinex hack recovery' }],
   },
 ];
