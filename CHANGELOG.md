@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.7.2] - 2026-12-06
+
+### Fixed
+
+- A shared link stalled on "Checking…" with no panel: it opened the wallet before the panel's text had loaded. Opening a wallet by clicking was not affected.
+
 ## [0.7.1] - 2026-12-06
 
 ### Added
