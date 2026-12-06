@@ -4,11 +4,9 @@
  *
  *   P2PK 2009 · P2PKH 2009 · P2SH 2012 · SegWit 2017 · Taproot 2021
  *
- * Rings whose type writes the public key on chain are red. Every wallet sits on the ring of its own
- * output type. Known wallets belong to a group (Satoshi era, exchanges, funds, hacked and seized), and
- * each group is joined into a constellation. The ground under the pointer rises a little wherever it
- * is, so the map reads as alive; the nearest wallet in reach takes the pointer, rises with the dots
- * around it and lights its group's lines. Selecting it opens it. During a check the camera flies to each
+ * Every wallet sits on the ring of its own output type. The nearest wallet in reach takes the pointer
+ * and rises with the dots of ring around it; selecting it opens it. Color carries one meaning: red is
+ * a public key on chain behind the coins, everything else is white. During a check the camera flies to each
  * entry and stays on the last one until the visitor closes it or clicks open ground.
  *
  * One canvas with a plain 2D context and about a thousand dots. Device pixel ratio is capped at 2,
@@ -17,7 +15,7 @@
  */
 import type { Status } from './exposure';
 import { RINGS, normalize, ringOf } from './rings';
-import { GROUPS, WALLETS, type Group } from './wallets';
+import { WALLETS, type Group } from './wallets';
 
 export { RINGS, normalize, ringOf };
 
@@ -63,8 +61,8 @@ export type KeyMap = {
 
 const COLORS: Record<string, string> = {
   exposed: '#ff6b5e',
-  hidden: '#a3abff',
-  spent: '#e9bd6a',
+  hidden: 'rgba(255,255,255,0.92)',
+  spent: 'rgba(255,107,94,0.6)',
   unused: 'rgba(255,255,255,0.55)',
   unknown: 'rgba(255,255,255,0.55)',
   error: 'rgba(255,255,255,0.55)',
@@ -82,7 +80,6 @@ const STATE_TEXT: Partial<Record<NodeState, string>> = {
   pending: 'Checking…',
   queued: 'Waiting',
 };
-const LABELS: Record<Cluster, string> = { ...GROUPS, check: 'Your check' };
 
 /** A point on a ring: a faintly eccentric ellipse, turned per ring. */
 function ringPoint(ring: number, a: number, r: number = RINGS[ring]!.r): [number, number] {
@@ -130,7 +127,6 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
     nodes.set(spec.id, n);
     return n;
   }
-  const members = (g: Cluster) => [...nodes.values()].filter((n) => n.group === g);
 
   // View
   let w = 0;
@@ -147,23 +143,22 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
   let focused: MapNode | null = null;
   let landing: (() => void) | null = null;
   let lastPointer = 'mouse';
-  /** Where the pointer is on screen, and the patch of ground it raises, eased so it glides. */
+  /** Where the pointer is on screen. */
   let pointer: { x: number; y: number } | null = null;
-  const probe = { x: 0, z: 0, amp: 0 };
   let running = false;
   let visible = true;
   let dirty = true;
   let frame = 0;
   let last = performance.now();
-  const glow = new Map<Cluster, number>();
 
   /** Where the focused wallet should sit on screen: in the open ground beside or above the panel. */
   function aim(): { ox: number; oy: number } {
     if (!focused) return { ox: 0, oy: 0 };
     const cr = canvas.getBoundingClientRect();
     const pr = panel.hidden ? null : panel.getBoundingClientRect();
-    if (pr && pr.left - cr.left > w * 0.4) {
-      return { ox: (pr.left - cr.left) / 2 - w / 2, oy: top + (h - top) * 0.6 - cy0 };
+    if (pr && pr.right - cr.left < w * 0.6) {
+      // Panel on the left: the wallet sits in the middle of the open ground to its right.
+      return { ox: (pr.right - cr.left + w) / 2 - w / 2, oy: top + (h - top) * 0.6 - cy0 };
     }
     const floor = pr ? pr.top - cr.top : h;
     return { ox: 0, oy: top + (floor - top) * 0.72 - cy0 };
@@ -230,25 +225,16 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
       landing = null;
     }
 
-    // Lift: the wallet with attention rises; its neighbors rise with the ground around it (see height()).
-    const lit = new Set([focused?.group, hovered?.group].filter(Boolean) as Cluster[]);
-    if (pointer || probe.amp > 0.001) moving = true;
+    // Lift: only the wallet with attention rises, and the ring under it rises with it (see height()).
+    if (pointer) moving = true;
     for (const n of nodes.values()) {
       const target = n === hovered || n === focused ? 1 : 0;
       const d = target - n.lift;
       if (Math.abs(d) > 0.002) moving = true;
       n.lift = Math.abs(d) < 0.002 ? target : n.lift + d * k(7);
     }
-    for (const g of new Set([...glow.keys(), ...lit])) {
-      const v = glow.get(g) ?? 0;
-      const target = lit.has(g) ? 1 : 0;
-      const nv = still ? target : target ? Math.min(1, v + dt / 0.8) : Math.max(0, v - dt / 0.35);
-      if (nv !== v) moving = true;
-      if (nv === 0 && !target) glow.delete(g);
-      else glow.set(g, nv);
-    }
     const pulsing = [...nodes.values()].some((n) => n.shown && (n.state === 'pending' || n.state === 'exposed'));
-    if (!dirty && !moving && !pulsing && !lit.size && !landing) return;
+    if (!dirty && !moving && !pulsing && !landing) return;
     dirty = false;
 
     const sp = Math.sin(cam.pitch);
@@ -266,28 +252,9 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
       return [cx + ((x - camX) / Zc) * F, cy - ((dy * cp + dz * sp) / Zc) * F, Zc];
     };
 
-    // The ground point under the pointer: a ray from the camera through the pixel, met with the plane.
-    if (pointer) {
-      const X = (pointer.x - cx) / F;
-      const Y = -(pointer.y - cy) / F;
-      const dY = -sp + Y * cp;
-      if (dY < -0.01) {
-        const tt = -camY / dY;
-        const gx = camX + tt * X;
-        const gz = camZ + tt * (cp + Y * sp);
-        const snap = probe.amp < 0.02;
-        probe.x = snap ? gx : probe.x + (gx - probe.x) * k(14);
-        probe.z = snap ? gz : probe.z + (gz - probe.z) * k(14);
-      }
-    }
-    probe.amp += ((pointer ? 1 : 0) - probe.amp) * k(5);
-    if (!pointer && probe.amp < 0.002) probe.amp = 0;
-
-    // The ground's height: a soft swell under the pointer and a taller one under each lifted wallet.
-    // Close up, a smaller swell reads the same, so it eases down as the camera comes in.
+    // The ground's height: a swell under each lifted wallet. Close up, a smaller swell reads the same, so it eases down as the camera comes in.
     const swell = LIFT * (1 - 0.55 * zoom);
     const bumps: [number, number, number, number][] = [];
-    if (probe.amp > 0.002) bumps.push([probe.x, probe.z, 0.34 * probe.amp, 1.5]);
     for (const n of nodes.values()) if (n.lift > 0.002) bumps.push([n.x, n.z, swell * n.lift, 1.4]);
     const height = (x: number, z: number) => {
       let y = 0;
@@ -315,8 +282,8 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
     ctx.fillStyle = line;
     ctx.fillRect(0, hy, w, 1);
 
-    // Rings. Dots on raised ground brighten, and are kept to be joined below.
-    const raised: { i: number; x: number; z: number; y: number; sx: number; sy: number }[] = [];
+    // Rings. Dots on raised ground brighten.
+    ctx.fillStyle = '#eef0f6';
     for (let i = 0; i < RX.length; i++) {
       const x = RX[i]! * cs - RZ[i]! * sn;
       const z = RX[i]! * sn + RZ[i]! * cs;
@@ -325,59 +292,42 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
       if (Zc < 0.5 || sx < -4 || sx > w + 4 || sy < -4 || sy > h + 4) continue;
       const up = Math.min(1, y / 0.3);
       const s = Math.max(1, Math.min(3, (0.036 * F) / Zc)) * (1 + up * 0.6);
-      ctx.fillStyle = RINGS[rk[i]!]!.keyOnChain ? '#ff7a6e' : '#f3f4fa';
       ctx.globalAlpha = Math.min(1, Math.min(0.9, 0.35 + 9 / Zc) + up * 0.4);
       ctx.fillRect(sx - s / 2, sy - s / 2, s, s);
-      if (y > 0.06) raised.push({ i, x, z, y, sx, sy });
     }
     ctx.globalAlpha = 1;
 
-    // The raised dots join up: along their ring, and across to the nearest raised dot on the next ring.
-    if (raised.length > 1) {
-      ctx.lineWidth = 1;
-      for (let a = 0; a < raised.length; a++) {
-        const p = raised[a]!;
-        let best: (typeof p) | null = null;
-        let bd = 1.4;
-        for (let b = 0; b < raised.length; b++) {
-          const q = raised[b]!;
-          if (q.i === p.i + 1 && rk[q.i] === rk[p.i]) {
-            ctx.strokeStyle = `rgba(255,255,255,${Math.min(0.55, (p.y + q.y) * 0.9)})`;
-            ctx.beginPath();
-            ctx.moveTo(p.sx, p.sy);
-            ctx.lineTo(q.sx, q.sy);
-            ctx.stroke();
-          } else if (rk[q.i] === rk[p.i]! + 1) {
-            const d = Math.hypot(q.x - p.x, q.z - p.z);
-            if (d < bd) {
-              bd = d;
-              best = q;
-            }
-          }
-        }
-        if (best) {
-          ctx.strokeStyle = `rgba(214,218,255,${Math.min(0.4, (p.y + best.y) * 0.6)})`;
-          ctx.beginPath();
-          ctx.moveTo(p.sx, p.sy);
-          ctx.lineTo(best.sx, best.sy);
-          ctx.stroke();
-        }
-      }
-    }
-
-    // Ring labels hold still at the front-right while the rings turn under them.
+    // Ring labels: one line per ring where it crosses the front, read down from the center like a
+    // ruler. They hold still while the rings turn under them, and fade as the camera comes in.
     const labelAlpha = Math.max(0, 1 - zoom * 2.4);
-    ctx.font = '10px "Fragment Mono", ui-monospace, monospace';
-    (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '1px';
+    const mono = (px: number) => {
+      ctx.font = `${px}px "Fragment Mono", ui-monospace, monospace`;
+      (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '0.5px';
+    };
     if (labelAlpha > 0.02) {
-      RINGS.forEach((ring, ri) => {
-        const [x, z] = onRing(ri, -1.25);
-        const [sx, sy, sz] = project(x, 0, z);
-        const text = `${ring.label.toUpperCase()} · ${ring.year}`;
-        if (sz < 0.5 || sx + 8 + ctx.measureText(text).width > w - 8) return;
-        ctx.fillStyle = ring.keyOnChain ? `rgba(255,140,128,${0.85 * labelAlpha})` : `rgba(255,255,255,${0.5 * labelAlpha})`;
-        ctx.fillText(text, sx + 8, sy + 13);
-      });
+      const narrow = w < 700;
+      let lastY = -Infinity;
+      for (const ring of RINGS) {
+        const [sx, sy, sz] = project(0, 0, -ring.r);
+        if (sz < 0.5 || sy > h - 6 || sy - lastY < 15) continue;
+        lastY = sy;
+        const sub = narrow ? ring.year : `${ring.year} · key ${ring.keyOnChain ? 'on chain' : 'hashed'}`;
+        // Sits just above its ring, on a patch of cleared ground so no dot runs through the text.
+        mono(11);
+        const lw = ctx.measureText(ring.label).width;
+        mono(10);
+        const total = lw + 8 + ctx.measureText(sub).width;
+        const x0 = sx + 10;
+        const base = sy - 5;
+        ctx.fillStyle = `rgba(12,13,15,${0.92 * labelAlpha})`;
+        ctx.fillRect(x0 - 4, base - 11, total + 8, 14);
+        mono(11);
+        ctx.fillStyle = `rgba(255,255,255,${0.85 * labelAlpha})`;
+        ctx.fillText(ring.label, x0, base);
+        mono(10);
+        ctx.fillStyle = `rgba(255,255,255,${0.5 * labelAlpha})`;
+        ctx.fillText(sub, x0 + lw + 8, base);
+      }
     }
 
     // Place every node: where it stands, and where the ground under it has risen to.
@@ -392,63 +342,6 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
       n.shown = gz > 0.5 && sx > -20 && sx < w + 20 && sy > -40 && gy < h + 20;
       const scale = Math.max(0.8, Math.min(2, 18 / gz));
       n.rad = (n.satellite ? 4.2 : 5.5 + n.lift * 2) * scale;
-    }
-
-    // Constellations: each group's wallets joined in a chain. Faint at rest; drawn out when the group is lit.
-    const clusters = new Set([...nodes.values()].map((n) => n.group).filter(Boolean) as Cluster[]);
-    for (const g of clusters) {
-      const ms = members(g);
-      if (ms.length < 2) continue;
-      const on = glow.get(g) ?? 0;
-      ctx.lineWidth = 1;
-      ctx.setLineDash([2, 5]);
-      ctx.strokeStyle = `rgba(255,255,255,${0.16 * (1 - on)})`;
-      ctx.beginPath();
-      for (let i = 1; i < ms.length; i++) {
-        if (!ms[i - 1]!.shown && !ms[i]!.shown) continue;
-        ctx.moveTo(ms[i - 1]!.sx, ms[i - 1]!.sy);
-        ctx.lineTo(ms[i]!.sx, ms[i]!.sy);
-      }
-      ctx.stroke();
-      ctx.setLineDash([]);
-      if (on <= 0) continue;
-
-      // Drawn segment by segment, then a spark runs the chain while it stays lit.
-      const segs = ms.length - 1;
-      const red = g === 'satoshi' ? '255,150,138' : '214,218,255';
-      ctx.strokeStyle = `rgba(${red},${0.75 * Math.min(1, on * 1.4)})`;
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      for (let i = 0; i < segs; i++) {
-        const f = Math.max(0, Math.min(1, on * segs * 1.15 - i));
-        if (f <= 0) break;
-        const a = ms[i]!;
-        const b = ms[i + 1]!;
-        ctx.moveTo(a.sx, a.sy);
-        ctx.lineTo(a.sx + (b.sx - a.sx) * f, a.sy + (b.sy - a.sy) * f);
-      }
-      ctx.stroke();
-      if (on >= 1 && !still) {
-        const s = ((t / 2.2) % 1) * segs;
-        const i = Math.min(segs - 1, Math.floor(s));
-        const a = ms[i]!;
-        const b = ms[i + 1]!;
-        const f = s - i;
-        ctx.fillStyle = `rgba(${red},0.95)`;
-        ctx.beginPath();
-        ctx.arc(a.sx + (b.sx - a.sx) * f, a.sy + (b.sy - a.sy) * f, 2.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // The group's name, under the middle of its wallets.
-      const shown = ms.filter((m) => m.shown);
-      if (shown.length) {
-        const mx = shown.reduce((s2, m) => s2 + m.gx, 0) / shown.length;
-        const my = Math.max(...shown.map((m) => m.gy));
-        const text = `${LABELS[g].toUpperCase()} · ${ms.length}`;
-        const tw = ctx.measureText(text).width;
-        ctx.fillStyle = `rgba(255,255,255,${0.6 * on})`;
-        ctx.fillText(text, Math.max(8, Math.min(w - tw - 8, mx - tw / 2)), Math.min(h - 10, my + 26));
-      }
     }
 
     // A public key's addresses, joined to it.
@@ -509,7 +402,7 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
 
   function label(n: MapNode): void {
     const ring = RINGS[n.ring]!;
-    const tag = `${ring.label.toUpperCase()} · ${ring.year}${ring.keyOnChain ? ' · KEY ON CHAIN' : ''}`;
+    const tag = `${ring.label.toUpperCase()} · ${ring.year}`;
     const state = n.state === 'idle' ? (lastPointer === 'touch' ? 'Tap again to open' : 'Click to open') : [STATE_TEXT[n.state], n.balance].filter(Boolean).join(' · ');
     ctx.save();
     ctx.globalAlpha = Math.min(1, n.lift * 1.5);
@@ -523,7 +416,7 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
     const right = n.sx + n.rad + 14 + width < w - 12;
     const x = right ? n.sx + n.rad + 14 : n.sx - n.rad - 14 - width;
     const y = n.sy - 6;
-    ctx.fillStyle = ring.keyOnChain ? 'rgba(255,140,128,0.95)' : 'rgba(255,255,255,0.62)';
+    ctx.fillStyle = 'rgba(255,255,255,0.62)';
     ctx.fillText(tag, x, y - 14);
     ctx.font = '500 15px Outfit, system-ui, sans-serif';
     (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '0px';
@@ -531,7 +424,7 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
     ctx.fillText(n.title, x, y + 4);
     ctx.font = '10px "Fragment Mono", ui-monospace, monospace';
     (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '1px';
-    ctx.fillStyle = n.state === 'exposed' ? '#ff8c80' : 'rgba(255,255,255,0.62)';
+    ctx.fillStyle = n.state === 'exposed' || n.state === 'spent' ? '#ff8c80' : 'rgba(255,255,255,0.62)';
     ctx.fillText(state.toUpperCase(), x, y + 22);
     ctx.restore();
   }
@@ -546,7 +439,13 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
     ctx.strokeStyle = 'rgba(255,255,255,0.4)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    if (left > n.sx + 24) {
+    const right = pr.right - cr.left;
+    if (right < n.sx - 24) {
+      const ty = Math.max(ptop + 28, Math.min(ptop + pr.height - 28, n.sy));
+      ctx.moveTo(n.sx - n.rad - 4, n.sy);
+      ctx.lineTo(right + 24, ty);
+      ctx.lineTo(right, ty);
+    } else if (left > n.sx + 24) {
       const ty = Math.max(ptop + 28, Math.min(ptop + pr.height - 28, n.sy));
       ctx.moveTo(n.sx + n.rad + 4, n.sy);
       ctx.lineTo(left - 24, ty);
@@ -731,9 +630,7 @@ function hash(id: string): number {
 }
 
 function colorOf(state: NodeState, alpha: number): string {
-  if (state === 'exposed') return `rgba(255,107,94,${alpha})`;
-  if (state === 'hidden') return `rgba(163,171,255,${alpha})`;
-  if (state === 'spent') return `rgba(233,189,106,${alpha})`;
+  if (state === 'exposed' || state === 'spent') return `rgba(255,107,94,${alpha})`;
   return `rgba(255,255,255,${alpha * 0.6})`;
 }
 
