@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.5.1] - 2026-12-06
+
+### Fixed
+
+- Pointing no longer flickers. The nearest wallet within reach takes the pointer, measured to where it stands and where it has risen, and another wallet only takes over when it is clearly closer.
+
+### Changed
+
+- The ground itself rises: a soft swell follows the pointer anywhere over the map, and the dots around a wallet rise with it and join up. The stem and ground marker are gone, and only the wallet you point at lifts.
+- With a wallet open, the camera sits further back so neighboring wallets stay in view. Selecting another one moves the panel to it without closing; earlier checks stay on the map.
+
 ## [0.5.0] - 2026-12-06
 
 ### Added
