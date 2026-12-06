@@ -21,6 +21,28 @@ const STATUS_LABEL: Record<Status, string> = {
   unknown: 'Unknown',
 };
 
+// Panel analysis text. Declared up here: a shared link opens a wallet while this module is still loading.
+/** What each output type writes on chain, the thing an attacker gets to work on. */
+const STORES: Record<string, string> = {
+  key: 'The public key itself, in pay-to-public-key outputs, or a hash of it in any address made from it.',
+  p2pkh: 'A 20-byte hash of the public key. The key itself appears with the first spend.',
+  p2sh: 'A 20-byte hash of a script. The script, and the keys in it, appear with the first spend.',
+  p2wpkh: 'A 20-byte hash of the public key. The key itself appears with the first spend.',
+  p2wsh: 'A 32-byte hash of a script. The script, and the keys in it, appear with the first spend.',
+  p2tr: 'A 32-byte public key (tweaked by any script tree), written into the address itself.',
+  'witness-unknown': 'A witness program whose rules are not defined yet.',
+};
+
+const REVEALED: Record<NonNullable<Assessment['revealedBy']>, string> = {
+  output: 'Written in full into a pay-to-public-key output.',
+  address: 'It is part of the address: every deposit puts it on chain.',
+  spend: 'Shown by an earlier spend, which has to publish the key to sign.',
+  mempool: 'Shown by a spend now waiting in the mempool.',
+};
+
+/** A 2009 block reward: the size of most Satoshi-era keys. */
+const EARLY_REWARD = 50;
+
 type Row = {
   input: string;
   name?: string;
@@ -329,27 +351,6 @@ function fillDetail(id: string): void {
 
 // The panel's analysis: what kind of exposure this is, what the chain shows, what the output type stores,
 // and how it compares with the snapshot. Everything here comes from the same lookup as the verdict.
-
-/** What each output type writes on chain, the thing an attacker gets to work on. */
-const STORES: Record<string, string> = {
-  key: 'The public key itself, in pay-to-public-key outputs, or a hash of it in any address made from it.',
-  p2pkh: 'A 20-byte hash of the public key. The key itself appears with the first spend.',
-  p2sh: 'A 20-byte hash of a script. The script, and the keys in it, appear with the first spend.',
-  p2wpkh: 'A 20-byte hash of the public key. The key itself appears with the first spend.',
-  p2wsh: 'A 32-byte hash of a script. The script, and the keys in it, appear with the first spend.',
-  p2tr: 'A 32-byte public key (tweaked by any script tree), written into the address itself.',
-  'witness-unknown': 'A witness program whose rules are not defined yet.',
-};
-
-const REVEALED: Record<NonNullable<Assessment['revealedBy']>, string> = {
-  output: 'Written in full into a pay-to-public-key output.',
-  address: 'It is part of the address: every deposit puts it on chain.',
-  spend: 'Shown by an earlier spend, which has to publish the key to sign.',
-  mempool: 'Shown by a spend now waiting in the mempool.',
-};
-
-/** A 2009 block reward: the size of most Satoshi-era keys. */
-const EARLY_REWARD = 50;
 
 function section(title: string, items: [string, string | Node][]): HTMLElement {
   const box = el('section', 'd-sec');
