@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.7.1] - 2026-12-06
+
+### Added
+
+- The open-wallet panel gives a full analysis, all from the same lookup as the verdict:
+  - Exposure: long or short, how the key became public, the attack window, and the BTC at stake behind that one key or script, compared with a 2009 mining key's 50 BTC. Script addresses note that multisig needs each signing key broken.
+  - On chain: BTC received and sent, outputs paid in and spent, unspent outputs, transactions including any waiting in the mempool, and whether the address was reused after its key went public.
+  - Output type: the type, the year it arrived, and what it writes on chain for an attacker to work on.
+  - Snapshot: for one of the largest addresses, its rank, balance and verdict on the snapshot date, and the change since.
+
 ## [0.7.0] - 2026-12-06
 
 ### Added
