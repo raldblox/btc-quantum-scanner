@@ -88,3 +88,24 @@ describe('summarize and formatBtc', () => {
     expect(formatBtc(2_100_000_000_000_000)).toBe('21,000,000');
   });
 });
+
+describe('analysis details', () => {
+  it('adds up confirmed and pending activity', () => {
+    const a = assess(
+      p2wpkh,
+      info({ funded_txo_count: 2, funded_txo_sum: 80_000, spent_txo_count: 1, spent_txo_sum: 30_000, tx_count: 3 }, { funded_txo_count: 1, funded_txo_sum: 5_000, tx_count: 1 }),
+    );
+    expect(a.activity).toEqual({ receivedSats: 85_000, sentSats: 30_000, outputs: 3, spentOutputs: 1, txs: 3, pendingTxs: 1 });
+  });
+
+  it('says how the key became public', () => {
+    expect(assess(p2wpkh, info({ funded_txo_count: 1, funded_txo_sum: 50_000, tx_count: 1 })).revealedBy).toBeUndefined();
+    expect(assess(p2tr, info({ funded_txo_count: 1, funded_txo_sum: 50_000, tx_count: 1 })).revealedBy).toBe('address');
+    expect(assess(p2wpkh, info({ funded_txo_count: 2, funded_txo_sum: 80_000, spent_txo_count: 1, spent_txo_sum: 30_000, tx_count: 3 })).revealedBy).toBe('spend');
+    expect(
+      assess(p2wpkh, info({ funded_txo_count: 2, funded_txo_sum: 80_000, tx_count: 2 }, { spent_txo_count: 1, spent_txo_sum: 30_000, tx_count: 1 })).revealedBy,
+    ).toBe('mempool');
+    const bare = assessKey([{ label: 'P2PK', bareKey: true, info: info({ funded_txo_count: 1, funded_txo_sum: 5e9, tx_count: 1 }) }]);
+    expect(bare.revealedBy).toBe('output');
+  });
+});

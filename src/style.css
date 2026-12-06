@@ -139,8 +139,15 @@ h1 .dim { display: block; }
 .d-verdict .figure { margin: 10px 0 0; font-size: 32px; color: var(--ink); }
 .d-verdict[data-status='exposed'] .figure { color: var(--red); }
 .d-verdict .reason { margin: 10px 0 0; font-size: 14px; line-height: 1.55; color: var(--ink); }
-.d-verdict .action { margin-top: 14px; }
+.d-verdict .action { margin-top: 18px; }
+.d-verdict .action p:not(.action-label) { font-size: 14px; line-height: 1.55; }
 .d-verdict .parts { margin-top: 14px; font-size: 12px; }
+.d-sec { margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--line); }
+.d-sec:empty { display: none; }
+.d-sec h3 { margin: 0 0 10px; font: 11px/1.4 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--mute); font-weight: 400; }
+.d-sec dl { display: grid; grid-template-columns: 104px 1fr; gap: 8px 14px; margin: 0; font-size: 13px; line-height: 1.5; }
+.d-sec dt { color: var(--mute); }
+.d-sec dd { margin: 0; color: var(--ink); text-wrap: pretty; }
 .d-source { margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.5; color: var(--mute); }
 .d-foot { margin: 16px 0 0; }
 

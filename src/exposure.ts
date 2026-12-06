@@ -33,6 +33,34 @@ export interface Assessment {
   action: string;
   /** For a public key: the balance found under each output type that locks to it. */
   parts?: { label: string; address?: string; note?: string; balanceSats: number }[];
+  /** On-chain totals behind the verdict, confirmed and pending together. */
+  activity?: Activity;
+  /** How the key became public, when it has: written in an output, part of the address, or shown by a spend (confirmed or waiting in the mempool). */
+  revealedBy?: 'output' | 'address' | 'spend' | 'mempool';
+}
+
+/** What the chain shows for an address, or for every output type of a key added together. */
+export interface Activity {
+  receivedSats: number;
+  sentSats: number;
+  /** Outputs paid in, and how many of them have been spent. */
+  outputs: number;
+  spentOutputs: number;
+  txs: number;
+  pendingTxs: number;
+}
+
+export function activityOf(infos: AddressInfo[]): Activity {
+  const a: Activity = { receivedSats: 0, sentSats: 0, outputs: 0, spentOutputs: 0, txs: 0, pendingTxs: 0 };
+  for (const { chain_stats: c, mempool_stats: m } of infos) {
+    a.receivedSats += c.funded_txo_sum + m.funded_txo_sum;
+    a.sentSats += c.spent_txo_sum + m.spent_txo_sum;
+    a.outputs += c.funded_txo_count + m.funded_txo_count;
+    a.spentOutputs += c.spent_txo_count + m.spent_txo_count;
+    a.txs += c.tx_count;
+    a.pendingTxs += m.tx_count;
+  }
+  return a;
 }
 
 export const FRESH ='To put the key back behind a hash, send the full balance in one transaction to a fresh, never-used bc1q… address, and never receive to this address again.';
@@ -57,6 +85,13 @@ export interface KeyPart {
 
 /** Verdict for a raw public key, across every output type that can lock coins to it. */
 export function assessKey(parts: KeyPart[]): Assessment {
+  const v = keyVerdict(parts);
+  const inBareOutput = parts.some((p) => p.bareKey && txCount(p.info) > 0);
+  const shown = v.status === 'exposed' || v.status === 'spent' ? (inBareOutput ? 'output' : 'spend') : undefined;
+  return { ...v, activity: activityOf(parts.map((p) => p.info)), ...(shown && { revealedBy: shown }) };
+}
+
+function keyVerdict(parts: KeyPart[]): Assessment {
   const rows = parts.map((p) => ({
     label: p.label,
     address: p.address,
@@ -111,6 +146,19 @@ export function assessKey(parts: KeyPart[]): Assessment {
 }
 
 export function assess(parsed: ParsedAddress, info: AddressInfo): Assessment {
+  const v = addressVerdict(parsed, info);
+  const shown =
+    v.status !== 'exposed' && v.status !== 'spent'
+      ? undefined
+      : parsed.type === 'p2tr'
+        ? 'address'
+        : info.mempool_stats.spent_txo_count > 0 && info.chain_stats.spent_txo_count === 0
+          ? 'mempool'
+          : 'spend';
+  return { ...v, activity: activityOf([info]), ...(shown && { revealedBy: shown }) };
+}
+
+function addressVerdict(parsed: ParsedAddress, info: AddressInfo): Assessment {
   const m = info.mempool_stats;
   const balanceSats = balanceOf(info);
   const hasSpent = spentCount(info) > 0;

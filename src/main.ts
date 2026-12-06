@@ -6,7 +6,7 @@ import { createMap, normalize, RINGS, ringOf } from './map';
 import { TYPES, typeOf } from './rings';
 import { PRESETS } from './presets';
 import { keyTargets, parsePublicKey, type PublicKey } from './pubkey';
-import { RICH_BY_ADDRESS, RICH_SOURCE, richName, richNote } from './rich';
+import { RICH_BY_ADDRESS, RICH_DATE, RICH_SOURCE, richName, richNote, type RichAddress } from './rich';
 import { GROUPS, WALLETS } from './wallets';
 
 const MAX_ENTRIES = 50;
@@ -300,12 +300,15 @@ function fillDetail(id: string): void {
     if (row.coveredBy) verdict.append(el('p', 'hint', `Counted once, under "${row.coveredBy}".`));
     verdict.append(el('p', 'reason', row.result.reason));
     if (row.result.parts) verdict.append(renderParts(row.result.parts));
+    verdict.append(exposureSection(input, row.result), activitySection(input, row.result));
     const act = el('div', 'action');
     act.append(el('p', 'action-label', 'What to do'), el('p', '', row.result.action));
     verdict.append(act);
   } else if (row?.error) {
     verdict.append(el('p', 'reason', row.error));
   }
+  verdict.append(typeSection(input));
+  if (rich) verdict.append(snapshotSection(rich, row?.result));
 
   const source = $('d-source');
   source.hidden = !wallet && !rich;
@@ -322,6 +325,132 @@ function fillDetail(id: string): void {
   $('d-all').hidden = checked < 2;
   $('d-all').textContent = `Compare your ${checked} checks`;
   map.reframe();
+}
+
+// The panel's analysis: what kind of exposure this is, what the chain shows, what the output type stores,
+// and how it compares with the snapshot. Everything here comes from the same lookup as the verdict.
+
+/** What each output type writes on chain, the thing an attacker gets to work on. */
+const STORES: Record<string, string> = {
+  key: 'The public key itself, in pay-to-public-key outputs, or a hash of it in any address made from it.',
+  p2pkh: 'A 20-byte hash of the public key. The key itself appears with the first spend.',
+  p2sh: 'A 20-byte hash of a script. The script, and the keys in it, appear with the first spend.',
+  p2wpkh: 'A 20-byte hash of the public key. The key itself appears with the first spend.',
+  p2wsh: 'A 32-byte hash of a script. The script, and the keys in it, appear with the first spend.',
+  p2tr: 'A 32-byte public key (tweaked by any script tree), written into the address itself.',
+  'witness-unknown': 'A witness program whose rules are not defined yet.',
+};
+
+const REVEALED: Record<NonNullable<Assessment['revealedBy']>, string> = {
+  output: 'Written in full into a pay-to-public-key output.',
+  address: 'It is part of the address: every deposit puts it on chain.',
+  spend: 'Shown by an earlier spend, which has to publish the key to sign.',
+  mempool: 'Shown by a spend now waiting in the mempool.',
+};
+
+/** A 2009 block reward: the size of most Satoshi-era keys. */
+const EARLY_REWARD = 50;
+
+function section(title: string, items: [string, string | Node][]): HTMLElement {
+  const box = el('section', 'd-sec');
+  box.append(el('h3', '', title));
+  const dl = el('dl', '');
+  for (const [k, v] of items) {
+    dl.append(el('dt', '', k));
+    const dd = el('dd', '');
+    dd.append(v);
+    dl.append(dd);
+  }
+  box.append(dl);
+  return box;
+}
+
+function exposureSection(input: string, a: Assessment): HTMLElement {
+  const ring = ringOf(input, a.status);
+  const long = ring === 0 || ring === 1;
+  const empty = a.balanceSats === 0;
+  const t = parsePublicKey(input) ? null : safeType(input);
+  const script = t === 'p2sh' || t === 'p2wsh';
+  const items: [string, string][] = [];
+  items.push(['Class', a.status === 'unused' ? 'Nothing here yet' : long ? 'Long exposure' : 'Short exposure']);
+  items.push(
+    script
+      ? ['Keys', a.revealedBy ? 'Shown by an earlier spend, which publishes the script and the keys in it.' : 'Not on chain yet. Only a hash of the script is.']
+      : ['Key', a.revealedBy ? REVEALED[a.revealedBy] : 'Not on chain yet. Only a hash of it is.'],
+  );
+  items.push([
+    'Attack window',
+    long
+      ? empty
+        ? 'Unlimited, but nothing is left to take. Anything sent here would be exposed at once.'
+        : `Unlimited: the ${script ? 'keys are' : 'key is'} public, so an attacker can work on ${script ? 'them' : 'it'} for as long as it takes.`
+      : a.status === 'unused'
+        ? 'None until coins arrive and then move.'
+        : 'Only while a spend waits for its block, about 10 minutes on average.',
+  ]);
+  if (!empty) {
+    const btc = a.balanceSats / 1e8;
+    const ratio = btc / EARLY_REWARD;
+    items.push([
+      'At stake',
+      `${formatBtc(a.balanceSats)} BTC under ${script ? 'this script' : 'this one key'}${ratio >= 2 ? `, about ${Math.round(ratio).toLocaleString('en-US')} times a 2009 mining key's 50 BTC` : ''}.`,
+    ]);
+  }
+  if (script) items.push(['Multisig', 'A script can hold several keys. If it needs several signatures, each of those keys has to be broken.']);
+  return section('Exposure', items);
+}
+
+function activitySection(input: string, a: Assessment): HTMLElement {
+  const act = a.activity;
+  if (!act) return el('section', 'd-sec');
+  const n = (x: number) => x.toLocaleString('en-US');
+  const plural = (x: number, one: string, many: string) => `${n(x)} ${x === 1 ? one : many}`;
+  const items: [string, string][] = [
+    ['Received', `${formatBtc(act.receivedSats)} BTC in ${plural(act.outputs, 'output', 'outputs')}`],
+    ['Sent', act.spentOutputs ? `${formatBtc(act.sentSats)} BTC from ${plural(act.spentOutputs, 'output', 'outputs')}` : 'Never'],
+    ['Unspent outputs', n(act.outputs - act.spentOutputs)],
+    ['Transactions', `${n(act.txs)}${act.pendingTxs ? `, plus ${n(act.pendingTxs)} waiting in the mempool` : ''}`],
+  ];
+  if (!parsePublicKey(input) && safeType(input) !== 'p2tr' && act.outputs > 1) {
+    items.push([
+      'Reuse',
+      act.spentOutputs
+        ? `Paid ${n(act.outputs)} times and has spent, so whatever arrived after the first spend landed under a public key.`
+        : `Paid ${n(act.outputs)} times and never spent. Reuse alone has not shown the key yet.`,
+    ]);
+  }
+  return section('On chain', items);
+}
+
+function typeSection(input: string): HTMLElement {
+  const key = parsePublicKey(input);
+  const t = key ? null : safeType(input);
+  const type = TYPES[typeOf(input) ?? 0]!;
+  return section('Output type', [
+    ['Type', key ? `Public key, ${key.compressed ? 'compressed' : 'uncompressed'}` : t ? TYPE_LABELS[t] : type.name],
+    ['Since', key ? '2009, the first blocks' : type.year],
+    ['On chain', STORES[key ? 'key' : (t ?? 'p2pkh')]!],
+  ]);
+}
+
+function snapshotSection(rich: RichAddress, live?: Assessment): HTMLElement {
+  const items: [string, string][] = [
+    ['Rank', `Number ${rich.rank.toLocaleString('en-US')} by balance among all addresses`],
+    ['Then', `${formatBtc(rich.sats)} BTC, ${STATUS_LABEL[rich.status].toLowerCase()}`],
+  ];
+  if (live) {
+    const d = live.balanceSats - rich.sats;
+    items.push(['Change', d === 0 ? 'None.' : `${d > 0 ? '+' : '−'}${formatBtc(Math.abs(d))} BTC`]);
+  }
+  return section(`Snapshot, ${RICH_DATE}`, items);
+}
+
+function safeType(input: string): ParsedAddress['type'] | null {
+  try {
+    return parseAddress(input).type;
+  } catch {
+    return null;
+  }
 }
 
 /** Recognizes things that must never be pasted: private keys (WIF, xprv, raw hex) and seed phrases. */
