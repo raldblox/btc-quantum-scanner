@@ -1,5 +1,7 @@
 # Quantum Exposure Scanner
 
+**Try it:** [btc-quantum-scanner.vercel.app](https://btc-quantum-scanner.vercel.app)
+
 Check whether a future quantum computer could take a given bitcoin. Paste an address or a public key and the scanner tells you which coins already sit behind a published key, why, and what to do about it.
 
 A quantum computer running Shor's algorithm could turn a public key into its private key. It can't reverse a hash. So the coins at risk are the ones whose public key is already on the blockchain. That covers addresses that have spent and still hold coins, every funded Taproot address, and the pay-to-public-key outputs that paid Bitcoin's early miners, Satoshi included.
