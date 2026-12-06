@@ -1,47 +1,18 @@
 import './style.css';
 import { AddressError, parseAddress, TYPE_LABELS, type ParsedAddress } from './address';
 import { DEFAULT_ENDPOINT, fetchAddressInfo, fetchScripthashInfo, LookupError } from './esplora';
-import { assess, assessKey, formatBtc, FRESH, summarize, type Assessment, type KeyPart, type Status } from './exposure';
-import { createMap, normalize, RINGS, ringOf } from './map';
+import { assess, assessKey, formatBtc, FRESH, type Assessment, type KeyPart } from './exposure';
+import { createMap, normalize, RINGS, ringOf, STATS } from './map';
+import { renderReport, STATUS_LABEL } from './report';
 import { TYPES, typeOf } from './rings';
 import { PRESETS } from './presets';
 import { keyTargets, parsePublicKey, type PublicKey } from './pubkey';
-import { RICH_BY_ADDRESS, RICH_DATE, RICH_SOURCE, richName, richNote, type RichAddress } from './rich';
+import { RICH, RICH_BY_ADDRESS, RICH_DATE, RICH_SOURCE, richName, richNote } from './rich';
 import { GROUPS, WALLETS } from './wallets';
 
 const MAX_ENTRIES = 50;
 const STORE_KEY = 'qscan.endpoint';
 const EXPLORER = 'https://blockstream.info/address/';
-
-const STATUS_LABEL: Record<Status, string> = {
-  exposed: 'Exposed',
-  hidden: 'Hidden',
-  spent: 'Empty, key public',
-  unused: 'Unused',
-  unknown: 'Unknown',
-};
-
-// Panel analysis text. Declared up here: a shared link opens a wallet while this module is still loading.
-/** What each output type writes on chain, the thing an attacker gets to work on. */
-const STORES: Record<string, string> = {
-  key: 'The public key itself, in pay-to-public-key outputs, or a hash of it in any address made from it.',
-  p2pkh: 'A 20-byte hash of the public key. The key itself appears with the first spend.',
-  p2sh: 'A 20-byte hash of a script. The script, and the keys in it, appear with the first spend.',
-  p2wpkh: 'A 20-byte hash of the public key. The key itself appears with the first spend.',
-  p2wsh: 'A 32-byte hash of a script. The script, and the keys in it, appear with the first spend.',
-  p2tr: 'A 32-byte public key (tweaked by any script tree), written into the address itself.',
-  'witness-unknown': 'A witness program whose rules are not defined yet.',
-};
-
-const REVEALED: Record<NonNullable<Assessment['revealedBy']>, string> = {
-  output: 'Written in full into a pay-to-public-key output.',
-  address: 'It is part of the address: every deposit puts it on chain.',
-  spend: 'Shown by an earlier spend, which has to publish the key to sign.',
-  mempool: 'Shown by a spend now waiting in the mempool.',
-};
-
-/** A 2009 block reward: the size of most Satoshi-era keys. */
-const EARLY_REWARD = 50;
 
 type Row = {
   input: string;
@@ -56,7 +27,6 @@ type Row = {
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const endpoint = $<HTMLInputElement>('endpoint');
-const list = $<HTMLOListElement>('list');
 const toolMsg = $<HTMLSpanElement>('tool-msg');
 
 /** Friendly names for known wallets, so famous keys read as names in the results. */
@@ -68,6 +38,7 @@ let rows: Row[] = [];
 let controller: AbortController | undefined;
 /** The wallet open in the panel, and whether a running check should keep flying the camera to each entry. */
 let openId: string | null = null;
+let reportId: string | null = null;
 let follow = true;
 
 endpoint.value = readStore() ?? DEFAULT_ENDPOINT;
@@ -91,7 +62,9 @@ $('d-close').addEventListener('click', () => {
   close();
   q.focus({ preventScroll: true });
 });
-$('d-all').addEventListener('click', () => showResults());
+$('d-report').addEventListener('click', () => {
+  $('report').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
+});
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && openId) close();
 });
@@ -129,19 +102,37 @@ $('try').replaceChildren(
   }),
 );
 
-$('copy').addEventListener('click', () => void copy(toTable(), 'Results copied. Paste them into a spreadsheet.'));
 $('share').addEventListener('click', () => {
+  if (!reportId) return;
   const url = new URL(location.href);
-  url.search = new URLSearchParams({ q: rows.map((r) => r.input).join(' ') }).toString();
+  url.search = new URLSearchParams({ q: inputOf(reportId) }).toString();
   url.hash = '';
-  void copy(url.toString(), 'Link copied. It contains the addresses you checked.');
+  void copy(url.toString(), 'Link copied. It contains this address or key.');
 });
 
-// A shared link carries its entries in ?q=, so the check runs on arrival.
-const shared = new URLSearchParams(location.search).get('q');
-if (shared) {
-  void run(shared.split(/\s+/).filter(Boolean).slice(0, MAX_ENTRIES));
+// How it works: what the snapshot of the largest addresses found.
+{
+  const exposed = STATS.reduce((a, r) => a + r.exposed, 0);
+  const total = STATS.reduce((a, r) => a + r.total, 0);
+  const share = total ? exposed / total : 0;
+  const btc = (n: number) => Math.round(n).toLocaleString('en-US');
+  const stat = $('stat');
+  const big = el('p', 'stat-figure');
+  big.append(btc(exposed), ' ', el('span', 'unit', 'BTC'));
+  const bar = el('div', 'stat-bar');
+  bar.setAttribute('aria-hidden', 'true');
+  const fill = el('i', '');
+  fill.style.width = `${share * 100}%`;
+  bar.append(fill);
+  const cap = el('figcaption', '');
+  cap.append(
+    `sit behind a public key that is already on chain: ${Math.floor(share * 100)}% of the ${btc(total)} BTC held by the `,
+    link(RICH_SOURCE.url, `${RICH.length.toLocaleString('en-US')} largest addresses`),
+    ` on ${RICH_DATE}. Every one was checked against the chain for this page.`,
+  );
+  stat.append(big, bar, cap);
 }
+
 
 /** Checks entries one by one, flying to each. Results add up over the visit; a repeat is checked again. */
 async function run(entries: string[]): Promise<void> {
@@ -167,9 +158,7 @@ async function run(entries: string[]): Promise<void> {
   const ids = new Set(fresh.map(idOf));
   rows = [...rows.filter((r) => !ids.has(idOf(r))), ...fresh];
 
-  $('results').setAttribute('aria-busy', 'true');
   toolMsg.textContent = '';
-  $('results').hidden = false;
   const todo = fresh.filter((r) => r.address || r.key);
   follow = true;
   map.prepare(todo.map((r) => ({ id: idOf(r), ring: ringOf(r.input) ?? 0, title: r.name ?? shorten(r.input), note: noteOf(r) })));
@@ -207,9 +196,7 @@ async function run(entries: string[]): Promise<void> {
     render();
     await pause(calm() ? 0 : 650);
   }
-  if (signal.aborted) return;
   // The camera stays on the last entry: the visitor closes the panel or clicks open ground to step back.
-  $('results').setAttribute('aria-busy', 'false');
 }
 
 async function checkKey(base: string, key: PublicKey, signal: AbortSignal): Promise<Assessment> {
@@ -249,24 +236,13 @@ function reconcile(): void {
 }
 
 function render(): void {
-  const done = rows.flatMap((r) => (r.result && !r.coveredBy ? [r.result] : []));
-  const s = summarize(done);
-  $('exposed-btc').textContent = formatBtc(s.exposedSats);
-  $('exposed-note').textContent = done.length
-    ? `That is ${sharePct(s.exposedShare)} of the ${formatBtc(s.totalSats)} BTC found, held under ${s.addressesExposed} of ${done.length} ${done.length === 1 ? 'entry' : 'entries'}.`
-    : 'Checking…';
-  const pct = (n: number) => (s.totalSats ? `${(n / s.totalSats) * 100}%` : '0%');
-  $('bar-exposed').style.width = pct(s.exposedSats);
-  $('bar-hidden').style.width = pct(s.hiddenSats);
-  $('lg-exposed').textContent = `${formatBtc(s.exposedSats)} BTC`;
-  $('lg-hidden').textContent = `${formatBtc(s.hiddenSats)} BTC`;
-  list.replaceChildren(...rows.map(renderRow));
   for (const r of rows) {
     if (!r.address && !r.key) continue;
     if (r.result) map.update(idOf(r), { state: r.result.status, balance: `${formatBtc(r.result.balanceSats)} BTC` });
     else if (r.error) map.update(idOf(r), { state: 'error', balance: undefined });
   }
   if (openId) fillDetail(openId);
+  if (reportId) fillReport(reportId);
 }
 
 /** Opens a wallet: the headline folds away, the panel slides in and the camera flies to the node. */
@@ -277,6 +253,7 @@ function open(id: string): Promise<void> {
   hero.classList.add('is-exploring');
   fillDetail(id);
   detail.hidden = false;
+  fillReport(id);
   return map.focus(id);
 }
 
@@ -288,7 +265,8 @@ function close(): void {
   void map.focus(null);
 }
 
-function fillDetail(id: string): void {
+/** Everything known about a wallet: its label, its check, and its snapshot entry. */
+function about(id: string) {
   const wallet = known.get(id);
   const row = rows.find((r) => idOf(r) === id) ?? cache.get(id);
   const input = wallet?.input ?? row?.input ?? id;
@@ -296,164 +274,84 @@ function fillDetail(id: string): void {
   const rich = RICH_BY_ADDRESS.get(input);
   const type = TYPES[typeOf(input) ?? 0]!;
   const ring = RINGS[ringOf(input, row?.result?.status ?? rich?.status) ?? 0]!;
+  const name = wallet?.name ?? (rich ? richName(rich) : undefined) ?? row?.name ?? (key ? 'Your public key' : 'Your address');
+  const note = wallet?.note ?? (rich ? richNote(rich) : row ? noteOf(row) : '');
+  const tag = [key ? 'Public key' : `${type.label} · ${type.year}`, ring.label, wallet ? GROUPS[wallet.group] : ''].filter(Boolean).join(' · ');
+  const explorer = !key && ringOf(input) !== null && row?.address?.network !== 'testnet' ? EXPLORER + input : undefined;
+  return { wallet, row, input, key, rich, ring, name, note, tag, explorer };
+}
 
+function inputOf(id: string): string {
+  return about(id).input;
+}
+
+/** The card beside the wallet on the map: short enough never to scroll. The report below has the rest. */
+function fillDetail(id: string): void {
+  const w = about(id);
   const tag = $('d-tag');
-  tag.replaceChildren(`${key ? 'Public key' : `${type.label} · ${type.year}`} · `);
-  tag.append(ring.keyOnChain ? el('b', '', ring.label) : ring.label);
-  if (wallet) tag.append(` · ${GROUPS[wallet.group]}`);
-  $('d-name').textContent = wallet?.name ?? (rich ? richName(rich) : undefined) ?? row?.name ?? (key ? 'Your public key' : 'Your address');
-  $('d-note').textContent = wallet?.note ?? (rich ? richNote(rich) : row ? noteOf(row) : '');
-  $('d-id').textContent = input;
-  const links = $('d-links');
-  links.replaceChildren();
-  if (!key && ringOf(input) !== null && row?.address?.network !== 'testnet') links.append(link(EXPLORER + input, 'View on a block explorer'));
+  const [first, ...rest] = w.tag.split(' · ');
+  tag.replaceChildren(first ?? '');
+  if (w.key === null) tag.append(` · ${rest.shift() ?? ''}`);
+  const ringLabel = rest.shift();
+  if (ringLabel) tag.append(' · ', w.ring.keyOnChain ? el('b', '', ringLabel) : ringLabel);
+  if (rest.length) tag.append(` · ${rest.join(' · ')}`);
+  $('d-name').textContent = w.name;
+  $('d-id').textContent = w.input.length > 34 ? shorten(w.input) : w.input;
+  $('d-id').title = w.input;
 
-  const verdict = $('d-verdict');
-  verdict.replaceChildren();
-  const status: Status | 'error' | 'pending' = row?.result?.status ?? (row?.error ? 'error' : 'pending');
+  const result = w.row?.result;
+  const status = result?.status ?? (w.row?.error ? 'error' : 'pending');
   const pill = el('span', `pill ${status}`);
-  pill.append(el('i', 'dot'), row?.result ? STATUS_LABEL[row.result.status] : row?.error ? 'Not checked' : 'Checking…');
-  verdict.dataset.status = status;
-  verdict.append(pill);
-  if (row?.result) {
-    const fig = el('p', 'figure');
-    fig.append(formatBtc(row.result.balanceSats), ' ', el('span', 'unit', 'BTC'));
-    verdict.append(fig);
-    if (row.coveredBy) verdict.append(el('p', 'hint', `Counted once, under "${row.coveredBy}".`));
-    verdict.append(el('p', 'reason', row.result.reason));
-    if (row.result.parts) verdict.append(renderParts(row.result.parts));
-    verdict.append(exposureSection(input, row.result), activitySection(input, row.result));
-    const act = el('div', 'action');
-    act.append(el('p', 'action-label', 'What to do'), el('p', '', row.result.action));
-    verdict.append(act);
-  } else if (row?.error) {
-    verdict.append(el('p', 'reason', row.error));
-  }
-  verdict.append(typeSection(input));
-  if (rich) verdict.append(snapshotSection(rich, row?.result));
-
-  const source = $('d-source');
-  source.hidden = !wallet && !rich;
-  if (!wallet && rich) {
-    source.replaceChildren('Listed in the ', link(RICH_SOURCE.url, RICH_SOURCE.label), '. Balance and verdict come from a live lookup.');
-  }
-  if (wallet) {
-    source.replaceChildren(wallet.group === 'satoshi' ? '' : 'Label: ');
-    source.append(wallet.source.url ? link(wallet.source.url, wallet.source.label) : wallet.source.label);
-    source.append('. Balance and verdict come from a live lookup.');
-  }
-  // The list under the map tallies every check this visit. It only adds something once there are two.
-  const checked = rows.filter((r) => r.result || r.error).length;
-  $('d-all').hidden = checked < 2;
-  $('d-all').textContent = `Compare your ${checked} checks`;
+  pill.append(el('i', 'dot'), result ? STATUS_LABEL[result.status] : w.row?.error ? 'Not checked' : 'Checking…');
+  $('d-verdict').replaceChildren(pill);
+  const fig = $('d-figure');
+  fig.dataset.status = status;
+  fig.replaceChildren(...(result ? [formatBtc(result.balanceSats), ' ', el('span', 'unit', 'BTC')] : []));
+  fig.hidden = !result;
+  $('d-reason').textContent = result ? firstSentence(result.reason) : (w.row?.error ?? 'Looking this address up on chain.');
+  const ex = $<HTMLAnchorElement>('d-explorer');
+  ex.hidden = !w.explorer;
+  if (w.explorer) ex.href = w.explorer;
   map.reframe();
 }
 
-// The panel's analysis: what kind of exposure this is, what the chain shows, what the output type stores,
-// and how it compares with the snapshot. Everything here comes from the same lookup as the verdict.
-
-function section(title: string, items: [string, string | Node][]): HTMLElement {
-  const box = el('section', 'd-sec');
-  box.append(el('h3', '', title));
-  const dl = el('dl', '');
-  for (const [k, v] of items) {
-    dl.append(el('dt', '', k));
-    const dd = el('dd', '');
-    dd.append(v);
-    dl.append(dd);
+/** The wallet report under the map. It follows the last wallet opened, and stays after the card closes. */
+function fillReport(id: string): void {
+  reportId = id;
+  const w = about(id);
+  let source: Node | undefined;
+  if (w.wallet) {
+    const p = el('p', '');
+    p.append(w.wallet.group === 'satoshi' ? '' : 'Label: ', w.wallet.source.url ? link(w.wallet.source.url, w.wallet.source.label) : w.wallet.source.label, '. Balance and verdict come from a live lookup.');
+    source = p;
+  } else if (w.rich) {
+    const p = el('p', '');
+    p.append('Listed in the ', link(RICH_SOURCE.url, RICH_SOURCE.label), '. Balance and verdict come from a live lookup.');
+    source = p;
   }
-  box.append(dl);
-  return box;
+  if (w.row?.coveredBy) {
+    const p = el('p', '', `Its coins are counted once, under "${w.row.coveredBy}".`);
+    source = source ?? p;
+  }
+  renderReport($('report-body'), {
+    input: w.input,
+    name: w.name,
+    note: w.note,
+    tag: w.tag,
+    result: w.row?.result,
+    error: w.row?.error,
+    rich: w.rich,
+    richDate: RICH_DATE,
+    labelled: Boolean(w.wallet || w.rich),
+    explorer: EXPLORER,
+    source,
+  });
+  $('report').hidden = false;
 }
 
-function exposureSection(input: string, a: Assessment): HTMLElement {
-  const ring = ringOf(input, a.status);
-  const long = ring === 0 || ring === 1;
-  const empty = a.balanceSats === 0;
-  const t = parsePublicKey(input) ? null : safeType(input);
-  const script = t === 'p2sh' || t === 'p2wsh';
-  const items: [string, string][] = [];
-  items.push(['Class', a.status === 'unused' ? 'Nothing here yet' : long ? 'Long exposure' : 'Short exposure']);
-  items.push(
-    script
-      ? ['Keys', a.revealedBy ? 'Shown by an earlier spend, which publishes the script and the keys in it.' : 'Not on chain yet. Only a hash of the script is.']
-      : ['Key', a.revealedBy ? REVEALED[a.revealedBy] : 'Not on chain yet. Only a hash of it is.'],
-  );
-  items.push([
-    'Attack window',
-    long
-      ? empty
-        ? 'Unlimited, but nothing is left to take. Anything sent here would be exposed at once.'
-        : `Unlimited: the ${script ? 'keys are' : 'key is'} public, so an attacker can work on ${script ? 'them' : 'it'} for as long as it takes.`
-      : a.status === 'unused'
-        ? 'None until coins arrive and then move.'
-        : 'Only while a spend waits for its block, about 10 minutes on average.',
-  ]);
-  if (!empty) {
-    const btc = a.balanceSats / 1e8;
-    const ratio = btc / EARLY_REWARD;
-    items.push([
-      'At stake',
-      `${formatBtc(a.balanceSats)} BTC under ${script ? 'this script' : 'this one key'}${ratio >= 2 ? `, about ${Math.round(ratio).toLocaleString('en-US')} times a 2009 mining key's 50 BTC` : ''}.`,
-    ]);
-  }
-  if (script) items.push(['Multisig', 'A script can hold several keys. If it needs several signatures, each of those keys has to be broken.']);
-  return section('Exposure', items);
-}
-
-function activitySection(input: string, a: Assessment): HTMLElement {
-  const act = a.activity;
-  if (!act) return el('section', 'd-sec');
-  const n = (x: number) => x.toLocaleString('en-US');
-  // Totals past 2^53 satoshis are only exact to a few satoshis, so they are shown in whole BTC.
-  const btc = (sats: number) => (sats > Number.MAX_SAFE_INTEGER ? `about ${n(Math.round(sats / 1e8))}` : formatBtc(sats));
-  const plural = (x: number, one: string, many: string) => `${n(x)} ${x === 1 ? one : many}`;
-  const items: [string, string][] = [
-    ['Received', `${btc(act.receivedSats)} BTC in ${plural(act.outputs, 'output', 'outputs')}`],
-    ['Sent', act.spentOutputs ? `${btc(act.sentSats)} BTC from ${plural(act.spentOutputs, 'output', 'outputs')}` : 'Never'],
-    ['Unspent outputs', n(act.outputs - act.spentOutputs)],
-    ['Transactions', `${n(act.txs)}${act.pendingTxs ? `, plus ${n(act.pendingTxs)} waiting in the mempool` : ''}`],
-  ];
-  if (!parsePublicKey(input) && safeType(input) !== 'p2tr' && act.outputs > 1) {
-    items.push([
-      'Reuse',
-      act.spentOutputs
-        ? `Paid ${n(act.outputs)} times and has spent, so whatever arrived after the first spend landed under a public key.`
-        : `Paid ${n(act.outputs)} times and never spent. Reuse alone has not shown the key yet.`,
-    ]);
-  }
-  return section('On chain', items);
-}
-
-function typeSection(input: string): HTMLElement {
-  const key = parsePublicKey(input);
-  const t = key ? null : safeType(input);
-  const type = TYPES[typeOf(input) ?? 0]!;
-  return section('Output type', [
-    ['Type', key ? `Public key, ${key.compressed ? 'compressed' : 'uncompressed'}` : t ? TYPE_LABELS[t] : type.name],
-    ['Since', key ? '2009, the first blocks' : type.year],
-    ['On chain', STORES[key ? 'key' : (t ?? 'p2pkh')]!],
-  ]);
-}
-
-function snapshotSection(rich: RichAddress, live?: Assessment): HTMLElement {
-  const items: [string, string][] = [
-    ['Rank', `Number ${rich.rank.toLocaleString('en-US')} by balance among all addresses`],
-    ['Then', `${formatBtc(rich.sats)} BTC, ${STATUS_LABEL[rich.status].toLowerCase()}`],
-  ];
-  if (live) {
-    const d = live.balanceSats - rich.sats;
-    items.push(['Change', d === 0 ? 'None.' : `${d > 0 ? '+' : '−'}${formatBtc(Math.abs(d))} BTC`]);
-  }
-  return section(`Snapshot, ${RICH_DATE}`, items);
-}
-
-function safeType(input: string): ParsedAddress['type'] | null {
-  try {
-    return parseAddress(input).type;
-  } catch {
-    return null;
-  }
+function firstSentence(text: string): string {
+  const m = /^.*?[.!?](?=\s|$)/.exec(text);
+  return m ? m[0] : text;
 }
 
 /** Recognizes things that must never be pasted: private keys (WIF, xprv, raw hex) and seed phrases. */
@@ -479,85 +377,6 @@ function calm(): boolean {
   return matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-function showResults(): void {
-  $('results').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
-}
-
-function renderRow(row: Row): HTMLLIElement {
-  const li = el('li', 'item');
-  const status: Status | 'error' | 'pending' = row.result?.status ?? (row.error ? 'error' : 'pending');
-  li.dataset.status = status;
-
-  const top = el('div', 'item-top');
-  const id = el('div', 'item-id');
-  if (row.name) id.append(el('p', 'item-name', row.name));
-  const code = el('code', 'addr', row.key ? shorten(row.input) : row.input);
-  if (row.key) code.title = row.input;
-  id.append(code);
-  const pill = el('span', `pill ${status}`);
-  pill.append(el('i', 'dot'), row.result ? STATUS_LABEL[row.result.status] : row.error ? 'Not checked' : 'Checking…');
-  top.append(id, pill);
-  li.append(top);
-
-  const meta = el('p', 'meta');
-  const bits: string[] = [];
-  if (row.key) bits.push(`Public key, ${row.key.compressed ? 'compressed' : 'uncompressed'}`);
-  if (row.address) bits.push(TYPE_LABELS[row.address.type] + (row.address.network === 'mainnet' ? '' : `, ${row.address.network}`));
-  if (row.result) bits.push(`${formatBtc(row.result.balanceSats)} BTC${row.coveredBy ? ', counted once under its key' : ''}`);
-  meta.textContent = bits.join(' · ');
-  if (row.address?.network === 'mainnet') {
-    meta.append(' · ', link(EXPLORER + row.address.address, 'View on explorer'));
-  }
-  li.append(meta);
-
-  if (row.result) {
-    li.append(el('p', 'reason', row.result.reason));
-    if (row.result.parts) li.append(renderParts(row.result.parts));
-    const act = el('div', 'action');
-    act.append(el('p', 'action-label', 'What to do'), el('p', '', row.result.action));
-    li.append(act);
-  } else if (row.error) {
-    li.append(el('p', 'reason', row.error));
-  }
-  return li;
-}
-
-function renderParts(parts: NonNullable<Assessment['parts']>): HTMLTableElement {
-  const table = el('table', 'parts');
-  const head = table.createTHead().insertRow();
-  for (const h of ['Locked as', 'Address', 'Balance']) {
-    const th = el('th', '', h);
-    th.scope = 'col';
-    head.append(th);
-  }
-  const body = table.createTBody();
-  for (const p of parts) {
-    const tr = body.insertRow();
-    const label = tr.insertCell();
-    label.textContent = p.label;
-    if (p.note) label.append(el('span', 'part-note', p.note));
-    const addr = tr.insertCell();
-    if (p.address) addr.append(link(EXPLORER + p.address, p.address));
-    else addr.append(el('span', 'hint', 'No address form'));
-    const bal = tr.insertCell();
-    bal.className = 'num';
-    bal.textContent = `${formatBtc(p.balanceSats)} BTC`;
-  }
-  return table;
-}
-
-function toTable(): string {
-  const lines = [['entry', 'name', 'type', 'verdict', 'balance_btc', 'exposed_btc', 'reason'].join('\t')];
-  for (const r of rows) {
-    const type = r.key ? 'public key' : r.address ? TYPE_LABELS[r.address.type] : '';
-    const verdict = r.result ? STATUS_LABEL[r.result.status] : r.error ? 'not checked' : 'pending';
-    const bal = r.result ? formatBtc(r.result.balanceSats).replace(/,/g, '') : '';
-    const exp = r.result ? formatBtc(r.result.exposedSats).replace(/,/g, '') : '';
-    lines.push([r.input, r.name ?? '', type, verdict, bal, exp, r.result?.reason ?? r.error ?? ''].join('\t'));
-  }
-  return lines.join('\n');
-}
-
 async function copy(text: string, ok: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
@@ -565,12 +384,6 @@ async function copy(text: string, ok: string): Promise<void> {
   } catch {
     toolMsg.textContent = 'Your browser blocked copying. Select the text and copy it by hand.';
   }
-}
-
-/** Rounds down to one decimal so a share short of 100% is never shown as 100%. */
-function sharePct(share: number): string {
-  const tenths = Math.floor(share * 1000) / 10;
-  return `${Number.isInteger(tenths) ? tenths : tenths.toFixed(1)}%`;
 }
 
 function shorten(hex: string): string {
@@ -615,4 +428,11 @@ function writeStore(value: string): void {
 function richLabel(input: string): string | undefined {
   const r = RICH_BY_ADDRESS.get(input);
   return r ? richName(r) : undefined;
+}
+
+// A shared link carries its entries in ?q=, so the check runs on arrival. Last in the file, so everything
+// it touches is already defined.
+const shared = new URLSearchParams(location.search).get('q');
+if (shared) {
+  void run(shared.split(/\s+/).filter(Boolean).slice(0, MAX_ENTRIES));
 }

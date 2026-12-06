@@ -8,7 +8,7 @@
     <title>Bitcoin Exposure Scanner</title>
     <meta
       name="description"
-      content="If Bitcoin's signature cryptography is ever broken, by a quantum computer or a new attack, coins whose public key is already on chain are open to it. Paste an address or public key to check yours. Read-only, no keys needed."
+      content="See whether a bitcoin address has shown its public key on chain, what that would mean if a quantum computer or a new attack ever broke the curve, and what to do about it. Read-only, no keys needed."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -37,8 +37,8 @@
       <div class="hero-copy">
         <div class="intro">
           <div>
-            <h1>Which bitcoin <span class="dim">goes first?</span></h1>
-            <p class="lede">If a large quantum computer is ever built, coins whose public key is on chain are the ones it could take.</p>
+            <h1>How exposed is <span class="dim">your bitcoin?</span></h1>
+            <p class="lede">See whether an address has shown its public key on chain, and what to do about it. No computer can break a bitcoin key today.</p>
           </div>
         </div>
         <form id="search" class="search" role="search" autocomplete="off" novalidate>
@@ -54,50 +54,38 @@
       </div>
       <aside id="detail" class="detail" aria-labelledby="d-name" hidden>
         <div class="d-head">
-          <p id="d-tag" class="d-tag"></p>
+          <div id="d-verdict" class="d-verdict"></div>
           <button id="d-close" class="d-close" type="button" aria-label="Close and go back to the map">
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="m3.5 3.5 9 9m0-9-9 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
           </button>
         </div>
-        <div class="d-scroll">
+        <div class="d-body">
           <h2 id="d-name" class="d-name" tabindex="-1"></h2>
-          <p id="d-note" class="d-note"></p>
-          <code id="d-id" class="d-id"></code>
-          <p id="d-links" class="d-links"></p>
-          <div id="d-verdict" class="d-verdict"></div>
-          <p id="d-source" class="d-source"></p>
-          <p class="d-foot"><button id="d-all" type="button" class="ghost small" hidden>Compare your checks</button></p>
+          <p id="d-figure" class="d-figure"></p>
+          <p id="d-reason" class="d-reason"></p>
+          <p class="d-actions">
+            <button id="d-report" type="button" class="small">Full report</button>
+            <a id="d-explorer" class="d-explorer" target="_blank" rel="noopener noreferrer">Block explorer</a>
+          </p>
         </div>
+        <footer class="d-meta">
+          <p id="d-tag" class="d-tag"></p>
+          <code id="d-id" class="d-id"></code>
+        </footer>
       </aside>
     </header>
 
     <main class="wrap">
 
-      <section id="results" class="results" hidden aria-labelledby="result-title" aria-busy="false">
-        <h2 id="result-title" class="results-title">Your checks this visit</h2>
-        <div class="readout frame">
-          <div class="readout-main">
-            <p class="label">Behind a published key</p>
-            <p class="figure"><span id="exposed-btc">0</span> <span class="unit">BTC</span></p>
-            <p id="exposed-note" class="hint"></p>
-          </div>
-          <div class="readout-side">
-            <div class="meter" aria-hidden="true">
-              <div id="bar-exposed" class="bar exposed"></div>
-              <div id="bar-hidden" class="bar hidden"></div>
-            </div>
-            <ul class="legend">
-              <li><i class="exposed"></i>Behind a published key <b id="lg-exposed"></b></li>
-              <li><i class="hidden"></i>Behind a hash, key not yet public <b id="lg-hidden"></b></li>
-            </ul>
-            <div class="tools">
-              <button id="copy" type="button" class="ghost small">Copy results</button>
-              <button id="share" type="button" class="ghost small">Copy link to this check</button>
-              <span id="tool-msg" class="hint" role="status" aria-live="polite"></span>
-            </div>
+      <section id="report" class="report" hidden aria-label="Wallet report">
+        <div class="report-bar">
+          <p class="label">Wallet report</p>
+          <div class="tools">
+            <button id="share" type="button" class="ghost small">Copy link to this report</button>
+            <span id="tool-msg" class="hint" role="status" aria-live="polite"></span>
           </div>
         </div>
-        <ol id="list" class="list"></ol>
+        <article id="report-body" class="report-body frame" aria-live="polite"></article>
       </section>
 
       <section class="satoshi" id="satoshi" aria-labelledby="satoshi-title">
@@ -133,6 +121,7 @@
 
       <section class="explain" id="how" aria-labelledby="how-title">
         <h2 id="how-title">How the verdicts work</h2>
+        <figure id="stat" class="stat frame"></figure>
         <table>
           <thead><tr><th scope="col">You paste</th><th scope="col">Its key becomes public</th></tr></thead>
           <tbody>

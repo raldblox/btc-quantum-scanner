@@ -52,8 +52,8 @@ export const WALLETS: Wallet[] = [
   { input: HAL, name: 'Hal Finney: block 170 key', group: 'satoshi', note: 'Received the first bitcoin payment, from Satoshi.', bearing: -1.15, source: ON_CHAIN },
   { input: GENESIS_PUBKEY, name: 'Genesis block key', group: 'satoshi', note: 'Its key also controls the 1A1zP1… address.', bearing: -0.55, source: ON_CHAIN },
 
-  { input: '34xp4vRoCGJym3xR7yCVPFHoCNxv4Twseo', name: 'Binance cold wallet', group: 'exchanges', note: 'The largest single bitcoin address on the chain.', bearing: 2.75, source: TOP_12 },
-  { input: '3M219KR5vEneNb47ewrPfWyb5jQ2DjxRP6', name: 'Binance cold wallet 2', group: 'exchanges', note: 'The second-largest address; it sends as well as receives.', bearing: 3.25, source: TOP_12 },
+  { input: '34xp4vRoCGJym3xR7yCVPFHoCNxv4Twseo', name: 'Binance cold wallet', group: 'exchanges', note: 'The largest single bitcoin address on 6 December 2026, in Blockchair’s dump. By 7 December, almost all of it had been moved out.', bearing: 2.75, source: TOP_12 },
+  { input: '3M219KR5vEneNb47ewrPfWyb5jQ2DjxRP6', name: 'Binance cold wallet 2', group: 'exchanges', note: 'The second-largest address on 6 December 2026, in Blockchair’s dump. It sends as well as receives.', bearing: 3.25, source: TOP_12 },
   { input: 'bc1ql49ydapnjafl5t2cp9zqpjwe6pdgmxy98859v2', name: 'Robinhood cold wallet', group: 'exchanges', note: 'First funded in May 2023.', bearing: 2.9, source: TOP_12 },
   { input: 'bc1qgdjqv0av3q56jvd82tkdjpy7gdp9ut8tlqmgrpmv24sq90ecnvqqjwvw97', name: 'Bitfinex cold wallet', group: 'exchanges', note: 'Cold storage opened in August 2019.', bearing: 3.45, source: TOP_12 },
 
