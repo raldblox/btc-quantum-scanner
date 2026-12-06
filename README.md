@@ -1,3 +1,70 @@
 # Quantum Exposure Scanner
 
-Check whether a future quantum computer could take a given bitcoin.
+Check whether a future quantum computer could take a given bitcoin. Paste an address or a public key and the scanner tells you which coins already sit behind a published key, why, and what to do about it.
+
+A quantum computer running Shor's algorithm could turn a public key into its private key. It can't reverse a hash. So the coins at risk are the ones whose public key is already on the blockchain. That covers addresses that have spent and still hold coins, every funded Taproot address, and the pay-to-public-key outputs that paid Bitcoin's early miners, Satoshi included.
+
+The scanner only reads public chain data. It never asks for private keys, seed words or signatures.
+
+## What you can check
+
+- **Your own addresses.** Legacy `1…`, script `3…`, native SegWit `bc1q…` and Taproot `bc1p…`, on mainnet or testnet.
+- **Any public key** (`02…`, `03…` or `04…`). The scanner checks every output type that can lock coins to that key: pay-to-public-key, legacy, native SegWit and wrapped SegWit. It flags all of them as exposed once the key is on chain.
+- **Famous wallets** with one click: Satoshi's block 1 reward, the block 170 payment from Satoshi to Hal Finney, the genesis key, and a large reused cold-storage address. Every preset key was read from the block it appears in.
+
+If you check a public key together with an address made from it, the key's verdict wins and the coins are counted once. That is how the scanner catches the genesis address `1A1zP1…`: the address has never spent, but its key has been public since block 0, so its 57.7 BTC is exposed. The genesis block's own 50 BTC reward can never be spent, so it is left out of every total.
+
+Results can be copied as a table for a spreadsheet, or shared as a link that reruns the same check. The link contains the addresses.
+
+## How the verdicts work
+
+| You paste | Its key becomes public | Verdict |
+|---|---|---|
+| Legacy `1…`, native SegWit `bc1q…` (P2PKH, P2WPKH) | On the first spend | **Hidden** while never spent; **Exposed** if coins remain after a spend |
+| Script `3…`, SegWit script `bc1q…` (P2SH, P2WSH) | On the first spend, which reveals the script and its keys | Same as above |
+| Taproot `bc1p…` (P2TR) | Right away: the address contains the key | **Exposed** whenever funded |
+| A public key | When it appears on chain in any output type | **Exposed** for everything locked to it |
+| Anything with a spend waiting in the mempool | Now | **Exposed** |
+
+Empty addresses whose key is public are flagged so nobody sends coins there again.
+
+## Run it
+
+```sh
+pnpm install
+pnpm dev      # http://localhost:5180
+pnpm test     # address parsing, key derivation and the exposure rules
+pnpm build    # static site in dist/
+```
+
+Requires Node 20 or later. The build is a static site with no backend.
+
+## Privacy
+
+Lookups go to an Esplora-compatible API, by default `https://blockstream.info/api`. That server sees every address you check, and checking several at once tells it they belong together. Public keys never leave your browser: the scanner sends only the addresses and script hashes made from them. For privacy, run your own [Esplora](https://github.com/Blockstream/esplora) or [mempool](https://github.com/mempool/mempool) instance and set it under **Lookup server**. Your browser remembers the choice.
+
+## Limits
+
+- An address can read as hidden while its key is public somewhere the scanner wasn't told to look: under another address type, or through a leaked xpub. Scan the public key to catch that.
+- Every spend shows its key in the mempool until it confirms. Move a whole balance in one transaction, with change going to a fresh address.
+- Bitcoin has no quantum-safe output type yet. [BIP-360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki) (P2MR) is a draft. Until something activates, the best step available is moving coins to fresh, never-used `bc1q…` addresses.
+- The page quotes two outside estimates and labels them as such: Sergio Lerner's "Patoshi" estimate of about 1.1 million BTC mined by Satoshi, and Project Eleven's estimate of about 6.9 million BTC under exposed keys. The scanner doesn't compute either.
+
+## How it works
+
+- `src/address.ts` validates addresses (Base58Check, bech32 and bech32m, per BIP-173 and BIP-350) and identifies the output type.
+- `src/pubkey.ts` recognizes public keys and derives every output that can lock to one, including the pay-to-public-key script hash Esplora indexes.
+- `src/exposure.ts` turns funded and spent output counts into a verdict, with its reason and next step. It is pure and unit-tested.
+- `src/esplora.ts` reads `/address/:address` and `/scripthash/:hash` with a timeout and validates the response.
+- `src/presets.ts` holds the famous-wallet keys.
+- `src/main.ts` is the page. Data from the API is always rendered as text, never as HTML.
+
+## Built with
+
+- [`@scure/base`](https://github.com/paulmillr/scure-base) for bech32, bech32m and Base58Check
+- [`@noble/hashes`](https://github.com/paulmillr/noble-hashes) for SHA-256 and RIPEMD-160
+- [Vite](https://vitejs.dev), [Vitest](https://vitest.dev) and TypeScript
+
+## License
+
+MIT
