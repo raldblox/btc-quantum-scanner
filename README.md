@@ -59,6 +59,7 @@ Lookups go to an Esplora-compatible API, by default `https://blockstream.info/ap
 - `src/exposure.ts` turns funded and spent output counts into a verdict, with its reason and next step. It is pure and unit-tested.
 - `src/esplora.ts` reads `/address/:address` and `/scripthash/:hash` with a timeout and validates the response.
 - `src/presets.ts` holds the famous-wallet keys.
+- `src/map.ts` draws the key map: output-type rings, wallet nodes, hover cards and the camera that flies to each entry during a check. It is a single canvas, paused off screen, and holds still for visitors who prefer reduced motion.
 - `src/main.ts` is the page. Data from the API is always rendered as text, never as HTML.
 
 ## Built with

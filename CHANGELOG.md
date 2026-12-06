@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-06
+
+### Added
+
+- A key map in the hero. Each ring is an output type, oldest at the center, and rings that write the key on chain are red. Famous wallets sit on their ring as nodes: pointing at one lifts the map around it and opens a card, and selecting it checks that wallet.
+- During a check the camera flies to each entry's node and analyses it there. A public key gains links to every address made from it, each on its own ring, and every node takes its verdict's color.
+- Selecting a checked node scrolls to its result.
+
+### Removed
+
+- The decorative field of dots from 0.2.0, replaced by the map.
+
 ## [0.2.0] - 2026-12-06
 
 ### Changed
