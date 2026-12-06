@@ -1,0 +1,309 @@
+import './style.css';
+import { AddressError, parseAddress, TYPE_LABELS, type ParsedAddress } from './address';
+import { DEFAULT_ENDPOINT, fetchAddressInfo, fetchScripthashInfo, LookupError } from './esplora';
+import { assess, assessKey, formatBtc, FRESH, summarize, type Assessment, type KeyPart, type Status } from './exposure';
+import { PRESETS } from './presets';
+import { keyTargets, parsePublicKey, type PublicKey } from './pubkey';
+
+const MAX_ENTRIES = 50;
+const STORE_KEY = 'qscan.endpoint';
+const EXPLORER = 'https://blockstream.info/address/';
+
+const STATUS_LABEL: Record<Status, string> = {
+  exposed: 'Exposed',
+  hidden: 'Hidden',
+  spent: 'Empty, key public',
+  unused: 'Unused',
+  unknown: 'Unknown',
+};
+
+type Row = {
+  input: string;
+  name?: string;
+  address?: ParsedAddress;
+  key?: PublicKey;
+  result?: Assessment;
+  error?: string;
+  /** Name of a checked public key that already includes this address, so its coins are counted once. */
+  coveredBy?: string;
+};
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const form = $<HTMLFormElement>('form');
+const textarea = $<HTMLTextAreaElement>('entries');
+const endpoint = $<HTMLInputElement>('endpoint');
+const scanBtn = $<HTMLButtonElement>('scan');
+const progress = $<HTMLSpanElement>('progress');
+const list = $<HTMLOListElement>('list');
+const toolMsg = $<HTMLSpanElement>('tool-msg');
+
+/** Friendly names for preset entries, so famous keys read as names in the results. */
+const names = new Map(PRESETS.flatMap((p) => p.entries.map((e) => [e.input, e.name] as const)));
+let rows: Row[] = [];
+let controller: AbortController | undefined;
+
+endpoint.value = readStore() ?? DEFAULT_ENDPOINT;
+
+$('presets').replaceChildren(
+  ...PRESETS.map((p) => {
+    const b = el('button', 'preset');
+    b.type = 'button';
+    b.append(el('span', 'preset-title', p.title), el('span', 'preset-note', p.note));
+    b.addEventListener('click', () => {
+      textarea.value = p.entries.map((e) => e.input).join('\n');
+      form.requestSubmit();
+    });
+    return b;
+  }),
+);
+
+form.addEventListener('submit', (e) => {
+  e.preventDefault();
+  void run();
+});
+
+$('copy').addEventListener('click', () => void copy(toTable(), 'Results copied. Paste them into a spreadsheet.'));
+$('share').addEventListener('click', () => {
+  const url = new URL(location.href);
+  url.search = new URLSearchParams({ q: rows.map((r) => r.input).join(' ') }).toString();
+  url.hash = '';
+  void copy(url.toString(), 'Link copied. It contains the addresses you checked.');
+});
+
+// A shared link carries its entries in ?q=, so the check runs on arrival.
+const shared = new URLSearchParams(location.search).get('q');
+if (shared) {
+  textarea.value = shared.split(/\s+/).filter(Boolean).join('\n');
+  form.requestSubmit();
+}
+
+async function run(): Promise<void> {
+  const inputs = [...new Set(textarea.value.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean))];
+  if (inputs.length === 0) {
+    progress.textContent = 'Paste at least one address or public key.';
+    textarea.focus();
+    return;
+  }
+  if (inputs.length > MAX_ENTRIES) {
+    progress.textContent = `Check up to ${MAX_ENTRIES} at a time.`;
+    return;
+  }
+
+  const base = endpoint.value.trim() || DEFAULT_ENDPOINT;
+  writeStore(base);
+  controller?.abort();
+  controller = new AbortController();
+  const { signal } = controller;
+
+  rows = inputs.map((input) => {
+    const row: Row = { input, name: names.get(input) };
+    const key = parsePublicKey(input);
+    if (key) return { ...row, key };
+    try {
+      return { ...row, address: parseAddress(input) };
+    } catch (err) {
+      return { ...row, error: err instanceof AddressError ? `${err.message}.` : 'This is not a Bitcoin address or public key.' };
+    }
+  });
+
+  scanBtn.disabled = true;
+  toolMsg.textContent = '';
+  $('results').hidden = false;
+  render();
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $('results').scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+
+  const todo = rows.filter((r) => r.address || r.key);
+  for (const [i, row] of todo.entries()) {
+    progress.textContent = `Checking ${i + 1} of ${todo.length}…`;
+    try {
+      row.result = row.key ? await checkKey(base, row.key, signal) : assess(row.address!, await fetchAddressInfo(base, row.address!.address, signal));
+    } catch (err) {
+      if (signal.aborted) return;
+      row.error = err instanceof LookupError ? err.message : 'The lookup failed. Try again.';
+    }
+    reconcile();
+    render();
+    if (i < todo.length - 1) await pause(200);
+  }
+  progress.textContent = todo.length ? 'Done.' : '';
+  scanBtn.disabled = false;
+}
+
+async function checkKey(base: string, key: PublicKey, signal: AbortSignal): Promise<Assessment> {
+  const parts: KeyPart[] = [];
+  for (const t of keyTargets(key)) {
+    const info = t.address ? await fetchAddressInfo(base, t.address, signal) : await fetchScripthashInfo(base, t.scripthash!, signal);
+    parts.push({ label: t.label, address: t.address, bareKey: !t.address, info, unspendableSats: t.unspendableSats, note: t.note });
+    await pause(150); // several lookups per key: stay polite to public APIs
+  }
+  return assessKey(parts);
+}
+
+/**
+ * When a public key and an address made from it are checked together, the key's verdict wins:
+ * a never-spent address is still exposed if its key is published, and its coins are counted once, under the key.
+ */
+function reconcile(): void {
+  const owner = new Map<string, { name: string; published: boolean }>();
+  for (const r of rows) {
+    if (!r.key || !r.result?.parts) continue;
+    const published = r.result.status === 'exposed' || r.result.status === 'spent';
+    for (const p of r.result.parts) if (p.address) owner.set(p.address, { name: r.name ?? shorten(r.input), published });
+  }
+  for (const r of rows) {
+    const o = r.address && owner.get(r.address.address);
+    r.coveredBy = o ? o.name : undefined;
+    if (o?.published && r.result?.status === 'hidden') {
+      r.result = {
+        ...r.result,
+        status: 'exposed',
+        exposedSats: r.result.balanceSats,
+        reason: `This address has never spent, but its public key is already on chain (see "${o.name}"), so these coins are exposed.`,
+        action: FRESH,
+      };
+    }
+  }
+}
+
+function render(): void {
+  const done = rows.flatMap((r) => (r.result && !r.coveredBy ? [r.result] : []));
+  const s = summarize(done);
+  $('exposed-btc').textContent = formatBtc(s.exposedSats);
+  $('exposed-note').textContent = done.length
+    ? `That is ${sharePct(s.exposedShare)} of the ${formatBtc(s.totalSats)} BTC found, held under ${s.addressesExposed} of ${done.length} ${done.length === 1 ? 'entry' : 'entries'}.`
+    : 'Checking…';
+  const pct = (n: number) => (s.totalSats ? `${(n / s.totalSats) * 100}%` : '0%');
+  $('bar-exposed').style.width = pct(s.exposedSats);
+  $('bar-hidden').style.width = pct(s.hiddenSats);
+  $('lg-exposed').textContent = `${formatBtc(s.exposedSats)} BTC`;
+  $('lg-hidden').textContent = `${formatBtc(s.hiddenSats)} BTC`;
+  list.replaceChildren(...rows.map(renderRow));
+}
+
+function renderRow(row: Row): HTMLLIElement {
+  const li = el('li', 'item');
+  const status: Status | 'error' | 'pending' = row.result?.status ?? (row.error ? 'error' : 'pending');
+  li.dataset.status = status;
+
+  const top = el('div', 'item-top');
+  const id = el('div', 'item-id');
+  if (row.name) id.append(el('p', 'item-name', row.name));
+  const code = el('code', 'addr', row.key ? shorten(row.input) : row.input);
+  if (row.key) code.title = row.input;
+  id.append(code);
+  top.append(id, el('span', `pill ${status}`, row.result ? STATUS_LABEL[row.result.status] : row.error ? 'Not checked' : 'Checking…'));
+  li.append(top);
+
+  const meta = el('p', 'meta');
+  const bits: string[] = [];
+  if (row.key) bits.push(`Public key, ${row.key.compressed ? 'compressed' : 'uncompressed'}`);
+  if (row.address) bits.push(TYPE_LABELS[row.address.type] + (row.address.network === 'mainnet' ? '' : `, ${row.address.network}`));
+  if (row.result) bits.push(`${formatBtc(row.result.balanceSats)} BTC${row.coveredBy ? ', counted once under its key' : ''}`);
+  meta.textContent = bits.join(' · ');
+  if (row.address?.network === 'mainnet') {
+    meta.append(' · ', link(EXPLORER + row.address.address, 'View on explorer'));
+  }
+  li.append(meta);
+
+  if (row.result) {
+    li.append(el('p', 'reason', row.result.reason));
+    if (row.result.parts) li.append(renderParts(row.result.parts));
+    const act = el('div', 'action');
+    act.append(el('p', 'action-label', 'What to do'), el('p', '', row.result.action));
+    li.append(act);
+  } else if (row.error) {
+    li.append(el('p', 'reason', row.error));
+  }
+  return li;
+}
+
+function renderParts(parts: NonNullable<Assessment['parts']>): HTMLTableElement {
+  const table = el('table', 'parts');
+  const head = table.createTHead().insertRow();
+  for (const h of ['Locked as', 'Address', 'Balance']) {
+    const th = el('th', '', h);
+    th.scope = 'col';
+    head.append(th);
+  }
+  const body = table.createTBody();
+  for (const p of parts) {
+    const tr = body.insertRow();
+    const label = tr.insertCell();
+    label.textContent = p.label;
+    if (p.note) label.append(el('span', 'part-note', p.note));
+    const addr = tr.insertCell();
+    if (p.address) addr.append(link(EXPLORER + p.address, p.address));
+    else addr.append(el('span', 'hint', 'No address form'));
+    const bal = tr.insertCell();
+    bal.className = 'num';
+    bal.textContent = `${formatBtc(p.balanceSats)} BTC`;
+  }
+  return table;
+}
+
+function toTable(): string {
+  const lines = [['entry', 'name', 'type', 'verdict', 'balance_btc', 'exposed_btc', 'reason'].join('\t')];
+  for (const r of rows) {
+    const type = r.key ? 'public key' : r.address ? TYPE_LABELS[r.address.type] : '';
+    const verdict = r.result ? STATUS_LABEL[r.result.status] : r.error ? 'not checked' : 'pending';
+    const bal = r.result ? formatBtc(r.result.balanceSats).replace(/,/g, '') : '';
+    const exp = r.result ? formatBtc(r.result.exposedSats).replace(/,/g, '') : '';
+    lines.push([r.input, r.name ?? '', type, verdict, bal, exp, r.result?.reason ?? r.error ?? ''].join('\t'));
+  }
+  return lines.join('\n');
+}
+
+async function copy(text: string, ok: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+    toolMsg.textContent = ok;
+  } catch {
+    toolMsg.textContent = 'Your browser blocked copying. Select the text and copy it by hand.';
+  }
+}
+
+/** Rounds down to one decimal so a share short of 100% is never shown as 100%. */
+function sharePct(share: number): string {
+  const tenths = Math.floor(share * 1000) / 10;
+  return `${Number.isInteger(tenths) ? tenths : tenths.toFixed(1)}%`;
+}
+
+function shorten(hex: string): string {
+  return `${hex.slice(0, 12)}…${hex.slice(-10)}`;
+}
+
+function pause(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function link(href: string, text: string): HTMLAnchorElement {
+  const a = el('a', '', text);
+  a.href = href;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  return a;
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function readStore(): string | null {
+  try {
+    return localStorage.getItem(STORE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeStore(value: string): void {
+  try {
+    localStorage.setItem(STORE_KEY, value);
+  } catch {
+    /* storage unavailable: the endpoint just won't be remembered */
+  }
+}

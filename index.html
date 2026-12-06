@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Quantum Exposure Scanner</title>
+    <meta
+      name="description"
+      content="Check whether a future quantum computer could take your bitcoin. Paste an address or public key and see which coins sit behind a published key. Read-only, no keys needed."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Libre+Caslon+Text:wght@400&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <main class="wrap">
+      <nav class="topbar" aria-label="Site">
+        <span class="brand">Quantum Exposure Scanner</span>
+        <a href="https://github.com/raldblox/btc-quantum-scanner">Source code</a>
+      </nav>
+      <header class="head">
+        <h1>Can a quantum computer take your bitcoin?</h1>
+        <p class="lede">
+          Paste an address or public key. You'll see which coins already sit behind a published key, and what to do about them.
+          This page only reads the public blockchain. It never asks for private keys or seed words, and nobody honest ever will.
+        </p>
+      </header>
+
+      <form id="form" class="panel" autocomplete="off">
+        <label for="entries" class="label">Addresses or public keys, one per line</label>
+        <textarea id="entries" rows="4" wrap="off" spellcheck="false" placeholder="bc1q…&#10;3…  or  1…&#10;04… public key"></textarea>
+        <div class="row">
+          <button id="scan" type="submit">Check exposure</button>
+          <span id="progress" class="hint" role="status" aria-live="polite"></span>
+        </div>
+
+        <div class="presets">
+          <p class="label">Or check a famous wallet</p>
+          <div id="presets" class="preset-grid"></div>
+        </div>
+
+        <details class="adv">
+          <summary>Lookup server</summary>
+          <label for="endpoint" class="label">Esplora-compatible API</label>
+          <input id="endpoint" type="url" spellcheck="false" />
+          <p class="hint">
+            The server sees every address you check, and checking several at once tells it they belong together. For privacy, point this
+            at your own Esplora or mempool node. Public options: <code>https://blockstream.info/api</code>,
+            <code>https://mempool.space/api</code>.
+          </p>
+        </details>
+      </form>
+
+      <section id="results" class="results" hidden aria-labelledby="result-title">
+        <h2 id="result-title" class="sr-only">Results</h2>
+        <div class="summary">
+          <p class="figure"><span id="exposed-btc">0</span> BTC exposed</p>
+          <p id="exposed-note" class="hint"></p>
+          <div class="meter" aria-hidden="true">
+            <div id="bar-exposed" class="bar exposed"></div>
+            <div id="bar-hidden" class="bar hidden"></div>
+          </div>
+          <ul class="legend">
+            <li><i class="exposed"></i>Behind a published key <b id="lg-exposed"></b></li>
+            <li><i class="hidden"></i>Behind a hash, safe at rest <b id="lg-hidden"></b></li>
+          </ul>
+          <div class="tools">
+            <button id="copy" type="button" class="ghost small">Copy results</button>
+            <button id="share" type="button" class="ghost small">Copy link to this check</button>
+            <span id="tool-msg" class="hint" role="status" aria-live="polite"></span>
+          </div>
+        </div>
+        <ol id="list" class="list"></ol>
+      </section>
+
+      <section class="satoshi" aria-labelledby="satoshi-title">
+        <h2 id="satoshi-title">Satoshi's coins are all exposed</h2>
+        <p>
+          In 2009 and 2010, mining rewards were paid to pay-to-public-key outputs, which write the public key itself into the blockchain.
+          Every coin Satoshi mined therefore sits under a key anyone can read. Nobody has moved most of them in over 15 years, so if a
+          quantum computer ever derives those private keys, an attacker will be the first to move them.
+        </p>
+        <dl class="facts">
+          <div>
+            <dt>About 1.1 million BTC</dt>
+            <dd>
+              Satoshi's estimated holdings, from Sergio Lerner's analysis of the "Patoshi" mining pattern across roughly 22,000 early blocks.
+              An outside estimate; this page doesn't compute it.
+            </dd>
+          </div>
+          <div>
+            <dt>About 6.9 million BTC</dt>
+            <dd>
+              Bitcoin held under exposed keys, about a third of supply, as
+              <a href="https://www.coindesk.com/tech/2026/04/24/researcher-wins-1-bitcoin-bounty-for-largest-quantum-attack-on-underlying-tech">estimated by Project Eleven</a>
+              in April 2026. Also an outside estimate.
+            </dd>
+          </div>
+        </dl>
+        <p class="hint">Check individual early keys with the famous-wallet buttons above, or paste any key from a block explorer.</p>
+      </section>
+
+      <section class="explain" aria-labelledby="how-title">
+        <h2 id="how-title">How the verdicts work</h2>
+        <table>
+          <thead><tr><th scope="col">You paste</th><th scope="col">Its key becomes public</th></tr></thead>
+          <tbody>
+            <tr><td>Legacy <code>1…</code> or native SegWit <code>bc1q…</code> (42 characters)</td><td>The first time the address spends. Anything left there afterwards is exposed.</td></tr>
+            <tr><td>Script <code>3…</code> or SegWit script <code>bc1q…</code> (62 characters)</td><td>The first time it spends, which reveals the script and the keys inside it.</td></tr>
+            <tr><td>Taproot <code>bc1p…</code></td><td>Right away. A Taproot address contains its public key.</td></tr>
+            <tr><td>A public key (<code>02…</code>, <code>03…</code> or <code>04…</code>)</td><td>When it appears on chain. The scanner checks every output type that locks to the key: pay-to-public-key, legacy and SegWit.</td></tr>
+          </tbody>
+        </table>
+        <h3>What a scan can't tell you</h3>
+        <ul class="limits">
+          <li>An address can read as hidden while its key is public somewhere else: in an old pay-to-public-key output, under another address type, or through a leaked xpub. Scan the public key to catch that.</li>
+          <li>Every spend shows its key in the mempool until it confirms. Move a whole balance in one transaction, with change going to a fresh address.</li>
+          <li>Bitcoin has no quantum-safe output type yet. <a href="https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki">BIP-360</a> (P2MR) is a draft. Until something activates, the best step available is moving coins to fresh, never-used <code>bc1q…</code> addresses.</li>
+        </ul>
+      </section>
+
+      <footer class="foot">
+        <p>
+          Open source under the MIT license.
+          <a href="https://github.com/raldblox/btc-quantum-scanner">Read the code on GitHub</a>. Not financial advice.
+        </p>
+      </footer>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
