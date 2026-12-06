@@ -16,7 +16,7 @@ export interface AddressInfo {
 
 /**
  * exposed: coins sit under a public key (or script) that is already published.
- * hidden: only a hash is published; safe at rest until the next spend.
+ * hidden: only a hash is published; the key stays hidden until the next spend.
  * spent: empty, but the key is published, so the address must never be reused.
  * unused: nothing has happened here.
  * unknown: a witness version this scanner cannot reason about.
@@ -35,7 +35,7 @@ export interface Assessment {
   parts?: { label: string; address?: string; note?: string; balanceSats: number }[];
 }
 
-export const FRESH ='Send the full balance to a fresh, never-used bc1q… address from your wallet, and never receive to this address again.';
+export const FRESH ='To put the key back behind a hash, send the full balance in one transaction to a fresh, never-used bc1q… address, and never receive to this address again.';
 
 const balanceOf = (info: AddressInfo) => {
   const c = info.chain_stats;
@@ -76,7 +76,7 @@ export function assessKey(parts: KeyPart[]): Assessment {
       exposedSats: balanceSats,
       reason: `This key is already public on chain (${where}), so every coin locked to it is exposed, whatever address type holds it.`,
       action:
-        'Whoever holds the private key should move these coins to a fresh, never-used bc1q… address. Coins whose owner is gone, like most early mining rewards, can only ever be moved by an attacker.',
+        'Whoever holds the private key can put these coins back behind a hash by moving them to a fresh, never-used bc1q… address. Coins nobody moves stay exposed for as long as they sit.',
       parts: rows,
     };
   }
@@ -95,7 +95,7 @@ export function assessKey(parts: KeyPart[]): Assessment {
       status: 'hidden',
       balanceSats,
       exposedSats: 0,
-      reason: 'This key has not appeared on chain yet, so its coins are safe at rest.',
+      reason: 'This key has not appeared on chain yet, so nothing on chain exposes it.',
       action: 'Keep the public key to yourself, and move everything in one transaction when you spend.',
       parts: rows,
     };
@@ -122,7 +122,7 @@ export function assess(parsed: ParsedAddress, info: AddressInfo): Assessment {
       status: 'unknown',
       balanceSats,
       exposedSats: 0,
-      reason: 'This witness version is not defined yet, so its exposure cannot be judged.',
+      reason: 'This witness version is not defined yet, so its exposure cannot be assessed.',
       action: 'Check with your wallet vendor what this address type is.',
     };
   }
@@ -179,7 +179,7 @@ export function assess(parsed: ParsedAddress, info: AddressInfo): Assessment {
       exposedSats: 0,
       reason:
         'Never spent from, so only a hash of the key is public. An attacker who can break the signature curve has nothing to work on while the coins sit still, unless the same key was published somewhere else (check it by public key).',
-      action: 'Safe at rest. When you spend, move the whole balance in one transaction, with any change going to a fresh address.',
+      action: 'Nothing to do while it sits. When you spend, move the whole balance in one transaction, with any change going to a fresh address.',
     };
   }
 

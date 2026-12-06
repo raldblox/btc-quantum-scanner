@@ -1,11 +1,14 @@
 /**
- * The key map: Bitcoin's output types drawn as concentric rings on a dark plane, oldest at the center,
- * seen from just above the ground. The rings turn slowly.
+ * The key map: three rings on a dark plane around Bitcoin, seen from just above the ground, by how long
+ * an attacker would have to break each wallet's key (see RINGS). The rings turn slowly.
  *
- *   P2PK 2009 · P2PKH 2009 · P2SH 2012 · SegWit 2017 · Taproot 2021
+ *   key public from the start · key revealed by spending · key still hashed
  *
- * Every wallet sits on the ring of its own output type. The nearest wallet in reach takes the pointer
- * and rises with the dots of ring around it; selecting it opens it. Color carries one meaning: red is
+ * Every wallet sits on its ring among the largest addresses on chain, each a small dot. A wallet moves
+ * rings when a live check finds its key has been revealed. The nearest wallet in reach takes the pointer and rises; the ground, the
+ * dots and the addresses around it rise by how close they are, joined by lines that fade with distance.
+ * Selecting it opens it. The large addresses only answer the pointer once a wallet is open, so on the
+ * overview they never get in the way of the named wallets. Color carries one meaning: red is
  * a public key on chain behind the coins, everything else is white. During a check the camera flies to each
  * entry and stays on the last one until the visitor closes it or clicks open ground.
  *
@@ -13,21 +16,26 @@
  * drawing stops off screen and in background tabs, and visitors who prefer reduced motion get no
  * rotation and cuts instead of flights.
  */
-import type { Status } from './exposure';
-import { RINGS, normalize, ringOf } from './rings';
+import { formatBtc, type Status } from './exposure';
+import { RICH, RICH_BY_ADDRESS, richName, SAMPLES } from './rich';
+import { RINGS, TYPES, normalize, ringOf, typeOf } from './rings';
 import { WALLETS, type Group } from './wallets';
 
 export { RINGS, normalize, ringOf };
 
-const ECC = [0.03, 0.02, 0.025, 0.02, 0.025];
-const TILT = [0.4, 1.9, 3.1, 4.4, 5.6];
-const LIFT = 0.85; // how far a pointed-at wallet rises, in plane units
-const SPIN = 0.018; // radians a second: one turn in about six minutes
-const CLOSE = { dist: 12.5, pitch: 0.36 }; // close enough to read a wallet, far enough to see its neighbors
+const DONE: ReadonlySet<NodeState> = new Set(['exposed', 'hidden', 'spent', 'unused', 'unknown']);
+
+const ECC = [0.03, 0.022, 0.026];
+const TILT = [0.4, 2.3, 4.4];
+const LIFT = 0.55; // how far a pointed-at wallet rises, in plane units
+const SPIN = 0.018; // radians a second for the outer ring: one turn in about six minutes
+const ORBIT = RINGS.map((ring) => (RINGS[2]!.r / ring.r) ** 1.5);
+const BELT = 0.55; // how far a ring's dust and wallets scatter either side of its line, in plane units
+const CLOSE = { dist: 7.5, pitch: 0.36 }; // close enough to read a wallet, far enough to see its neighbors
 
 export type NodeState = Status | 'idle' | 'queued' | 'pending' | 'error';
 export type NodeSpec = { id: string; ring: number; title: string; note: string; state?: NodeState; balance?: string };
-type Cluster = Group | 'check';
+type Cluster = Group | 'check' | 'sample';
 
 type MapNode = NodeSpec & {
   state: NodeState;
@@ -35,6 +43,13 @@ type MapNode = NodeSpec & {
   group?: Cluster;
   known?: boolean;
   satellite?: boolean;
+  /** The radius it is drawn at, easing toward its ring's after it changes rings. */
+  r: number;
+  /** Where it sits across its belt, from -BELT to BELT. */
+  off: number;
+  /** One of the largest addresses; weight runs 0 to 1 with its balance. */
+  rich?: boolean;
+  weight?: number;
   lift: number;
   x: number;
   z: number;
@@ -48,7 +63,7 @@ type MapNode = NodeSpec & {
 };
 
 export type KeyMap = {
-  /** Adds nodes for a new check, each on its output type's ring, and marks them queued. */
+  /** Adds nodes for a new check, each on its ring, and marks them queued. */
   prepare(specs: NodeSpec[]): void;
   update(id: string, patch: Partial<NodeSpec>): void;
   /** Adds the addresses made from a public key as linked nodes on their own rings. */
@@ -90,23 +105,30 @@ function ringPoint(ring: number, a: number, r: number = RINGS[ring]!.r): [number
   return [x0 * Math.cos(t) - z0 * Math.sin(t), x0 * Math.sin(t) + z0 * Math.cos(t)];
 }
 /** The point on a ring at a bearing seen from the center (0 is right, -π/2 faces the viewer). */
-const onRing = (ring: number, bearing: number) => ringPoint(ring, bearing - TILT[ring]!);
+const onRing = (ring: number, bearing: number, r?: number) => ringPoint(ring, bearing - TILT[ring]!, r);
+
+/** Per ring, in BTC: how much the largest addresses hold, and how much of it sits behind a visible key. */
+export const STATS = RINGS.map((_, ri) => {
+  const on = RICH.filter((r) => ringOf(r.address, r.status) === ri);
+  const sum = (xs: typeof RICH) => xs.reduce((a, r) => a + r.sats, 0) / 1e8;
+  return { total: sum(on), exposed: sum(on.filter((r) => r.status === 'exposed')), count: on.length };
+});
 
 export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { pick(id: string): void; empty(): void }): KeyMap {
   const ctx = canvas.getContext('2d')!;
   const stage = canvas.parentElement!;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-  // Ring dots: close together, nudged a little so a ring reads as drawn by hand, not by compass.
+  // Ring dust: a belt either side of each ring's line, thickest in the middle, like an asteroid belt.
   const rx: number[] = [];
   const rz: number[] = [];
   const rk: number[] = [];
   RINGS.forEach((ring, k) => {
-    const n = Math.round((ring.r * Math.PI * 2) / 0.2);
+    const n = Math.round((ring.r * Math.PI * 2) / 0.07);
     for (let j = 0; j < n; j++) {
       const s = k * 1000 + j;
-      const a = ((j + (rand(s * 1.7) - 0.5) * 0.5) / n) * Math.PI * 2;
-      const [x, z] = ringPoint(k, a, ring.r + (rand(s * 2.9) - 0.5) * 0.09);
+      const a = ((j + (rand(s * 1.7) - 0.5) * 2) / n) * Math.PI * 2;
+      const [x, z] = ringPoint(k, a, ring.r + (rand(s * 2.9) + rand(s * 4.3) - 1) * BELT);
       rx.push(x);
       rz.push(z);
       rk.push(k);
@@ -115,15 +137,33 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
   const RX = Float32Array.from(rx);
   const RZ = Float32Array.from(rz);
 
-  // Wallets, each on its output type's ring and in its group.
+  // Wallets, each on its ring and in its group. Those in the snapshot start where it placed them.
   const nodes = new Map<string, MapNode>();
   const edges: { from: string; to: string }[] = [];
   for (const wl of WALLETS) {
-    add({ id: normalize(wl.input), ring: ringOf(wl.input) ?? 0, title: wl.name, note: wl.note }, wl.bearing, { group: wl.group, known: true });
+    const id = normalize(wl.input);
+    add({ id, ring: ringOf(wl.input, RICH_BY_ADDRESS.get(id)?.status) ?? 0, title: wl.name, note: wl.note }, wl.bearing, { group: wl.group, known: true });
+  }
+
+  // The largest addresses, scattered around their own rings. A named wallet keeps its own node, and
+  // each ring's sample wallet is named and always pointable (see SAMPLES).
+  const most = Math.log10(Math.max(1, Math.max(...RICH.map((r) => r.sats))));
+  const least = Math.log10(Math.max(1, Math.min(...RICH.map((r) => r.sats))));
+  for (const r of RICH) {
+    if (nodes.has(r.address)) continue;
+    const ring = ringOf(r.address, r.status);
+    if (ring === null) continue;
+    const sample = SAMPLES.has(r.address);
+    add(
+      { id: r.address, ring, title: richName(r), note: '', state: r.status, balance: `${formatBtc(r.sats)} BTC` },
+      hash(r.address) * Math.PI * 2,
+      sample ? { group: 'sample' } : { rich: true, weight: most > least ? (Math.log10(r.sats) - least) / (most - least) : 0.5 },
+    );
   }
 
   function add(spec: NodeSpec, bearing: number, extra: Partial<MapNode> = {}): MapNode {
-    const n: MapNode = { state: 'idle', ...spec, bearing, lift: 0, x: 0, z: 0, sx: -99, sy: -99, gx: -99, gy: -99, depth: 0, rad: 6, shown: false, ...extra };
+    const off = (hash(`${spec.id}~`) + hash(`${spec.id}~~`) - 1) * BELT;
+    const n: MapNode = { state: 'idle', ...spec, bearing, r: RINGS[spec.ring]!.r, off, lift: 0, x: 0, z: 0, sx: -99, sy: -99, gx: -99, gy: -99, depth: 0, rad: 6, shown: false, ...extra };
     nodes.set(spec.id, n);
     return n;
   }
@@ -184,7 +224,7 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
     cy0 = horizon + Math.tan(pitch) * F;
     const outer = RINGS[RINGS.length - 1]!.r;
     const room = Math.max(40, h + 30 - cy0);
-    const dist = Math.max(16, outer * Math.cos(pitch) + (outer * Math.sin(pitch) * F) / room);
+    const dist = Math.max(9, outer * Math.cos(pitch) + (outer * Math.sin(pitch) * F) / room);
     Object.assign(overview, { tx: 0, tz: 0, dist, pitch, ox: 0, oy: 0 });
     retarget();
     if (!focused && !landing) Object.assign(cam, goal);
@@ -203,17 +243,27 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
     spinV += (want - spinV) * k(2.5);
     if (Math.abs(spinV - want) < 1e-5) spinV = want;
     spin += spinV * dt;
-    const cs = Math.cos(spin);
-    const sn = Math.sin(spin);
+    // Each ring orbits the center at its own pace, inner rings faster, as planets do (Kepler's third law).
+    const CS = RINGS.map((_, ri) => Math.cos(spin * ORBIT[ri]!));
+    const SN = RINGS.map((_, ri) => Math.sin(spin * ORBIT[ri]!));
 
+    let drifting = false;
     for (const n of nodes.values()) {
-      const [lx, lz] = onRing(n.ring, n.bearing);
+      const target = RINGS[n.ring]!.r;
+      if (n.r !== target) {
+        n.r += (target - n.r) * k(2.2);
+        if (Math.abs(target - n.r) < 0.002) n.r = target;
+        drifting = true;
+      }
+      const [lx, lz] = onRing(n.ring, n.bearing, n.r + n.off);
+      const cs = CS[n.ring]!;
+      const sn = SN[n.ring]!;
       n.x = lx * cs - lz * sn;
       n.z = lx * sn + lz * cs;
     }
     if (focused) Object.assign(goal, { tx: focused.x, tz: focused.z });
 
-    let moving = spinV !== 0;
+    let moving = spinV !== 0 || drifting;
     const ease = k(3.4);
     for (const key of ['tx', 'tz', 'dist', 'pitch', 'ox', 'oy'] as const) {
       const d = goal[key] - cam[key];
@@ -233,7 +283,7 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
       if (Math.abs(d) > 0.002) moving = true;
       n.lift = Math.abs(d) < 0.002 ? target : n.lift + d * k(7);
     }
-    const pulsing = [...nodes.values()].some((n) => n.shown && (n.state === 'pending' || n.state === 'exposed'));
+    const pulsing = [...nodes.values()].some((n) => n.shown && (n.state === 'pending' || (n.state === 'exposed' && !n.rich)));
     if (!dirty && !moving && !pulsing && !landing) return;
     dirty = false;
 
@@ -255,7 +305,7 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
     // The ground's height: a swell under each lifted wallet. Close up, a smaller swell reads the same, so it eases down as the camera comes in.
     const swell = LIFT * (1 - 0.55 * zoom);
     const bumps: [number, number, number, number][] = [];
-    for (const n of nodes.values()) if (n.lift > 0.002) bumps.push([n.x, n.z, swell * n.lift, 1.4]);
+    for (const n of nodes.values()) if (n.lift > 0.002) bumps.push([n.x, n.z, swell * n.lift, 1.15]);
     const height = (x: number, z: number) => {
       let y = 0;
       for (const [bx, bz, a, r] of bumps) {
@@ -285,50 +335,45 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
     // Rings. Dots on raised ground brighten.
     ctx.fillStyle = '#eef0f6';
     for (let i = 0; i < RX.length; i++) {
-      const x = RX[i]! * cs - RZ[i]! * sn;
-      const z = RX[i]! * sn + RZ[i]! * cs;
+      const ri = rk[i]!;
+      const x = RX[i]! * CS[ri]! - RZ[i]! * SN[ri]!;
+      const z = RX[i]! * SN[ri]! + RZ[i]! * CS[ri]!;
       const y = bumps.length ? height(x, z) : 0;
       const [sx, sy, Zc] = project(x, y, z);
       if (Zc < 0.5 || sx < -4 || sx > w + 4 || sy < -4 || sy > h + 4) continue;
       const up = Math.min(1, y / 0.3);
-      const s = Math.max(1, Math.min(3, (0.036 * F) / Zc)) * (1 + up * 0.6);
-      ctx.globalAlpha = Math.min(1, Math.min(0.9, 0.35 + 9 / Zc) + up * 0.4);
-      ctx.fillRect(sx - s / 2, sy - s / 2, s, s);
+      const s = Math.max(0.8, Math.min(2.4, (0.03 * F) / Zc)) * (1 + up * 0.6);
+      ctx.globalAlpha = Math.min(1, Math.min(0.6, 0.18 + 6 / Zc) * (0.55 + rand(i * 7.1) * 0.45) + up * 0.4);
+      ctx.beginPath();
+      ctx.arc(sx, sy, s / 2, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.globalAlpha = 1;
 
-    // Ring labels: one line per ring where it crosses the front, read down from the center like a
-    // ruler. They hold still while the rings turn under them, and fade as the camera comes in.
-    const labelAlpha = Math.max(0, 1 - zoom * 2.4);
-    const mono = (px: number) => {
-      ctx.font = `${px}px "Fragment Mono", ui-monospace, monospace`;
-      (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '0.5px';
-    };
-    if (labelAlpha > 0.02) {
-      const narrow = w < 700;
-      let lastY = -Infinity;
-      for (const ring of RINGS) {
-        const [sx, sy, sz] = project(0, 0, -ring.r);
-        if (sz < 0.5 || sy > h - 6 || sy - lastY < 15) continue;
-        lastY = sy;
-        const sub = narrow ? ring.year : `${ring.year} · key ${ring.keyOnChain ? 'on chain' : 'hashed'}`;
-        // Sits just above its ring, on a patch of cleared ground so no dot runs through the text.
-        mono(11);
-        const lw = ctx.measureText(ring.label).width;
-        mono(10);
-        const total = lw + 8 + ctx.measureText(sub).width;
-        const x0 = sx + 10;
-        const base = sy - 5;
-        ctx.fillStyle = `rgba(12,13,15,${0.92 * labelAlpha})`;
-        ctx.fillRect(x0 - 4, base - 11, total + 8, 14);
-        mono(11);
-        ctx.fillStyle = `rgba(255,255,255,${0.85 * labelAlpha})`;
-        ctx.fillText(ring.label, x0, base);
-        mono(10);
-        ctx.fillStyle = `rgba(255,255,255,${0.5 * labelAlpha})`;
-        ctx.fillText(sub, x0 + lw + 8, base);
+    // Bitcoin at the center: the mass every ring orbits. Solid, and drawn at its own depth among the
+    // wallets, so those behind it are hidden and those in front pass over it.
+    const [bx, by, bz] = project(0, 0.2, 0);
+    const core = () => {
+      if (bz > 0.5) {
+        const r = Math.max(7, (0.3 * F) / bz);
+        const g = ctx.createRadialGradient(bx - r * 0.35, by - r * 0.4, r * 0.1, bx, by, r);
+        g.addColorStop(0, '#ffc77a');
+        g.addColorStop(0.55, '#f7931a');
+        g.addColorStop(1, '#a85a06');
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(bx, by, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.95)';
+        ctx.font = `600 ${Math.round(r * 1.15)}px Outfit, system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('₿', bx, by + r * 0.05);
+        ctx.textAlign = 'start';
+        ctx.textBaseline = 'alphabetic';
       }
-    }
+    };
 
     // Place every node: where it stands, and where the ground under it has risen to.
     for (const n of nodes.values()) {
@@ -340,12 +385,54 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
       n.sy = sy;
       n.depth = gz;
       n.shown = gz > 0.5 && sx > -20 && sx < w + 20 && sy > -40 && gy < h + 20;
-      const scale = Math.max(0.8, Math.min(2, 18 / gz));
-      n.rad = (n.satellite ? 4.2 : 5.5 + n.lift * 2) * scale;
+      const scale = Math.max(0.8, Math.min(2, 11 / gz));
+      n.rad = n.rich && n.lift < 0.05 ? 1.3 + (n.weight ?? 0) * 2.2 * Math.min(1.4, scale) : (n.satellite ? 4.2 : 5.5 + n.lift * 2) * scale;
+    }
+
+    // Constellation: around each lifted wallet, the nearby addresses join it and each other. A line's
+    // strength is how close its ends are to the wallet, so the web fades out with distance.
+    const REACH = 1.7;
+    for (const l of nodes.values()) {
+      if (l.lift < 0.01 || !l.shown) continue;
+      const near: { n: MapNode; p: number }[] = [];
+      for (const n of nodes.values()) {
+        if (n === l || !n.shown) continue;
+        const d = Math.hypot(n.x - l.x, n.z - l.z);
+        if (d < REACH) near.push({ n, p: Math.exp(-((d / (REACH * 0.6)) ** 2)) });
+      }
+      // Hairlines: these show who is nearby, across belts, not a link between owners. A public key's own
+      // addresses get the heavier, colored line below.
+      ctx.lineWidth = 0.75;
+      for (const { n, p } of near) {
+        ctx.strokeStyle = `rgba(255,255,255,${0.45 * p * l.lift})`;
+        ctx.beginPath();
+        ctx.moveTo(l.sx, l.sy);
+        ctx.lineTo(n.sx, n.sy);
+        ctx.stroke();
+      }
+      // Each neighbor also joins its two nearest neighbors, so the web reads as a constellation.
+      const drawn = new Set<string>();
+      for (const a of near) {
+        const closest = near
+          .filter((b) => b !== a)
+          .map((b) => ({ b, d: Math.hypot(a.n.x - b.n.x, a.n.z - b.n.z) }))
+          .sort((u, v) => u.d - v.d)
+          .slice(0, 2);
+        for (const { b } of closest) {
+          const pair = a.n.id < b.n.id ? `${a.n.id}|${b.n.id}` : `${b.n.id}|${a.n.id}`;
+          if (drawn.has(pair)) continue;
+          drawn.add(pair);
+          ctx.strokeStyle = `rgba(255,255,255,${0.3 * Math.min(a.p, b.p) * l.lift})`;
+          ctx.beginPath();
+          ctx.moveTo(a.n.sx, a.n.sy);
+          ctx.lineTo(b.n.sx, b.n.sy);
+          ctx.stroke();
+        }
+      }
     }
 
     // A public key's addresses, joined to it.
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.25;
     for (const e of edges) {
       const a = nodes.get(e.from);
       const b = nodes.get(e.to);
@@ -359,8 +446,23 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
 
     // Nodes, far to near.
     const order = [...nodes.values()].filter((n) => n.shown).sort((a, b) => b.depth - a.depth);
+    let cored = false;
     for (const n of order) {
+      if (!cored && n.depth < bz) {
+        core();
+        cored = true;
+      }
       const col = COLORS[n.state] ?? COLORS.idle!;
+      if (n.rich && n.lift < 0.05) {
+        // A large address at rest: a plain dot, sized by balance.
+        ctx.fillStyle = n.state === 'exposed' || n.state === 'spent' ? '#ff6b5e' : '#ffffff';
+        ctx.globalAlpha = Math.min(1, 0.55 + 6 / n.depth);
+        ctx.beginPath();
+        ctx.arc(n.sx, n.sy, n.rad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        continue;
+      }
       ctx.globalAlpha = n.state === 'queued' ? 0.6 : 1;
       ctx.lineWidth = 1.2;
       ctx.strokeStyle = col;
@@ -373,7 +475,7 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
       ctx.beginPath();
       ctx.arc(n.sx, n.sy, Math.max(1.6, n.rad * 0.32), 0, Math.PI * 2);
       ctx.fill();
-      if (n.state === 'exposed' && !still) {
+      if (n.state === 'exposed' && !n.rich && !still) {
         const p = (t * 0.7) % 1;
         ctx.globalAlpha = (1 - p) * 0.5;
         ctx.beginPath();
@@ -392,6 +494,7 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
       }
       ctx.globalAlpha = 1;
     }
+    if (!cored) core();
 
     if (pointer) choose(pointer.x, pointer.y, lastPointer === 'touch' ? 44 : 96);
 
@@ -401,8 +504,8 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
   }
 
   function label(n: MapNode): void {
-    const ring = RINGS[n.ring]!;
-    const tag = `${ring.label.toUpperCase()} · ${ring.year}`;
+    const type = typeOf(n.id);
+    const tag = `${type === null ? '' : `${TYPES[type]!.label} · `}${RINGS[n.ring]!.label}`.toUpperCase();
     const state = n.state === 'idle' ? (lastPointer === 'touch' ? 'Tap again to open' : 'Click to open') : [STATE_TEXT[n.state], n.balance].filter(Boolean).join(' · ');
     ctx.save();
     ctx.globalAlpha = Math.min(1, n.lift * 1.5);
@@ -467,8 +570,9 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
     let best: MapNode | null = null;
     let bd = reach;
     for (const n of nodes.values()) {
-      if (!n.shown) continue;
-      const d = reachOf(n, x, y);
+      if (!n.shown || (n.rich && !focused)) continue;
+      // Named wallets and your own checks win over a large address at a similar distance.
+      const d = reachOf(n, x, y) - (n.rich ? 0 : 24);
       if (d < bd) {
         best = n;
         bd = d;
@@ -572,7 +676,7 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
       for (const s of specs) {
         // A new wallet goes on the near half of its ring, where it is easiest to see and point at.
         // Earlier checks stay on the map, so the visitor can hop back to them.
-        const n = nodes.get(s.id) ?? add(s, -Math.PI + 0.35 + hash(s.id) * (Math.PI - 0.7) - spin, { group: 'check' });
+        const n = nodes.get(s.id) ?? add(s, -Math.PI + 0.35 + hash(s.id) * (Math.PI - 0.7) - spin * ORBIT[s.ring]!, { group: 'check' });
         n.state = 'queued';
         n.balance = undefined;
       }
@@ -583,6 +687,15 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
       const n = nodes.get(id);
       if (!n) return;
       Object.assign(n, patch);
+      // A check can move a wallet: a hashed address whose key turns out to be public goes inward. It
+      // keeps its place on screen and slides across, since each ring turns at its own pace.
+      if (patch.state && DONE.has(patch.state)) {
+        const ring = ringOf(id, patch.state as Status);
+        if (ring !== null && ring !== n.ring) {
+          n.bearing += spin * (ORBIT[n.ring]! - ORBIT[ring]!);
+          n.ring = ring;
+        }
+      }
       refresh();
     },
     link(parentId, specs) {

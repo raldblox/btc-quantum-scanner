@@ -3,8 +3,10 @@ import { AddressError, parseAddress, TYPE_LABELS, type ParsedAddress } from './a
 import { DEFAULT_ENDPOINT, fetchAddressInfo, fetchScripthashInfo, LookupError } from './esplora';
 import { assess, assessKey, formatBtc, FRESH, summarize, type Assessment, type KeyPart, type Status } from './exposure';
 import { createMap, normalize, RINGS, ringOf } from './map';
+import { TYPES, typeOf } from './rings';
 import { PRESETS } from './presets';
 import { keyTargets, parsePublicKey, type PublicKey } from './pubkey';
+import { RICH_BY_ADDRESS, RICH_SOURCE, richName, richNote } from './rich';
 import { GROUPS, WALLETS } from './wallets';
 
 const MAX_ENTRIES = 50;
@@ -31,11 +33,7 @@ type Row = {
 };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const form = $<HTMLFormElement>('form');
-const textarea = $<HTMLTextAreaElement>('entries');
 const endpoint = $<HTMLInputElement>('endpoint');
-const scanBtn = $<HTMLButtonElement>('scan');
-const progress = $<HTMLSpanElement>('progress');
 const list = $<HTMLOListElement>('list');
 const toolMsg = $<HTMLSpanElement>('tool-msg');
 
@@ -61,10 +59,7 @@ const map = createMap($<HTMLCanvasElement>('field'), detail, {
       $('d-name').focus({ preventScroll: true });
       return;
     }
-    const input = known.get(id)?.input ?? id;
-    q.value = input.length > 70 ? '' : input;
-    textarea.value = input;
-    form.requestSubmit();
+    void run([known.get(id)?.input ?? id]);
   },
   empty() {
     if (openId) close();
@@ -99,44 +94,18 @@ search.addEventListener('submit', (e) => {
     q.focus();
     return;
   }
-  textarea.value = value;
-  form.requestSubmit();
+  void run([value]);
 });
 $('try').replaceChildren(
   ...PRESETS.map((p) => {
     const b = el('button', 'chip', p.title);
     b.type = 'button';
     b.addEventListener('click', () => {
-      q.value = p.entries.length === 1 ? p.entries[0]!.input : '';
-      textarea.value = p.entries.map((e) => e.input).join('\n');
-      form.requestSubmit();
+      void run(p.entries.map((e) => e.input));
     });
     return b;
   }),
 );
-
-$('presets').replaceChildren(
-  ...PRESETS.map((p) => {
-    const b = el('button', 'preset');
-    b.type = 'button';
-    const keys = p.entries.filter((e) => parsePublicKey(e.input)).length;
-    const addrs = p.entries.length - keys;
-    const kind = [keys && `${keys} public ${keys === 1 ? 'key' : 'keys'}`, addrs && `${addrs} ${addrs === 1 ? 'address' : 'addresses'}`]
-      .filter(Boolean)
-      .join(', ');
-    b.append(el('span', 'preset-title', p.title), el('span', 'preset-kind', kind), el('span', 'preset-note', p.note));
-    b.addEventListener('click', () => {
-      textarea.value = p.entries.map((e) => e.input).join('\n');
-      form.requestSubmit();
-    });
-    return b;
-  }),
-);
-
-form.addEventListener('submit', (e) => {
-  e.preventDefault();
-  void run();
-});
 
 $('copy').addEventListener('click', () => void copy(toTable(), 'Results copied. Paste them into a spreadsheet.'));
 $('share').addEventListener('click', () => {
@@ -149,21 +118,13 @@ $('share').addEventListener('click', () => {
 // A shared link carries its entries in ?q=, so the check runs on arrival.
 const shared = new URLSearchParams(location.search).get('q');
 if (shared) {
-  textarea.value = shared.split(/\s+/).filter(Boolean).join('\n');
-  form.requestSubmit();
+  void run(shared.split(/\s+/).filter(Boolean).slice(0, MAX_ENTRIES));
 }
 
-async function run(): Promise<void> {
-  const inputs = [...new Set(textarea.value.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean))];
-  if (inputs.length === 0) {
-    progress.textContent = 'Paste at least one address or public key.';
-    textarea.focus();
-    return;
-  }
-  if (inputs.length > MAX_ENTRIES) {
-    progress.textContent = `Check up to ${MAX_ENTRIES} at a time.`;
-    return;
-  }
+/** Checks entries one by one, flying to each. Results add up over the visit; a repeat is checked again. */
+async function run(entries: string[]): Promise<void> {
+  const inputs = [...new Set(entries.map((s) => s.trim()).filter(Boolean))];
+  if (inputs.length === 0) return;
 
   const base = endpoint.value.trim() || DEFAULT_ENDPOINT;
   writeStore(base);
@@ -171,8 +132,8 @@ async function run(): Promise<void> {
   controller = new AbortController();
   const { signal } = controller;
 
-  rows = inputs.map((input) => {
-    const row: Row = { input, name: names.get(input) };
+  const fresh = inputs.map((input) => {
+    const row: Row = { input, name: names.get(input) ?? richLabel(input) };
     const key = parsePublicKey(input);
     if (key) return { ...row, key };
     try {
@@ -181,12 +142,13 @@ async function run(): Promise<void> {
       return { ...row, error: err instanceof AddressError ? `${err.message}.` : 'This is not a Bitcoin address or public key.' };
     }
   });
+  const ids = new Set(fresh.map(idOf));
+  rows = [...rows.filter((r) => !ids.has(idOf(r))), ...fresh];
 
-  scanBtn.disabled = true;
   $('results').setAttribute('aria-busy', 'true');
   toolMsg.textContent = '';
   $('results').hidden = false;
-  const todo = rows.filter((r) => r.address || r.key);
+  const todo = fresh.filter((r) => r.address || r.key);
   follow = true;
   map.prepare(todo.map((r) => ({ id: idOf(r), ring: ringOf(r.input) ?? 0, title: r.name ?? shorten(r.input), note: noteOf(r) })));
   render();
@@ -196,9 +158,8 @@ async function run(): Promise<void> {
     scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' });
     await pause(calm() ? 0 : 700);
   }
-  for (const [i, row] of todo.entries()) {
+  for (const row of todo) {
     if (signal.aborted) return;
-    progress.textContent = `Checking ${i + 1} of ${todo.length}…`;
     map.update(idOf(row), { state: 'pending' });
     if (follow) await open(idOf(row));
     if (signal.aborted) return;
@@ -214,8 +175,8 @@ async function run(): Promise<void> {
       map.link(
         idOf(row),
         row.result.parts.flatMap((p) =>
-          p.address
-            ? [{ id: p.address, ring: ringOf(p.address) ?? 1, title: p.label, note: p.address, state: p.balanceSats > 0 ? status : ('unused' as const), balance: `${formatBtc(p.balanceSats)} BTC` }]
+          p.address && p.balanceSats > 0
+            ? [{ id: p.address, ring: ringOf(p.address, p.balanceSats > 0 ? status : 'unused') ?? 2, title: p.label, note: p.address, state: p.balanceSats > 0 ? status : ('unused' as const), balance: `${formatBtc(p.balanceSats)} BTC` }]
             : [],
         ),
       );
@@ -226,9 +187,7 @@ async function run(): Promise<void> {
   }
   if (signal.aborted) return;
   // The camera stays on the last entry: the visitor closes the panel or clicks open ground to step back.
-  progress.textContent = todo.length ? 'Done.' : '';
   $('results').setAttribute('aria-busy', 'false');
-  scanBtn.disabled = false;
 }
 
 async function checkKey(base: string, key: PublicKey, signal: AbortSignal): Promise<Assessment> {
@@ -291,6 +250,8 @@ function render(): void {
 /** Opens a wallet: the headline folds away, the panel slides in and the camera flies to the node. */
 function open(id: string): Promise<void> {
   openId = id;
+  // The search box shows what is open, so it can be copied or edited from there.
+  q.value = known.get(id)?.input ?? rows.find((r) => idOf(r) === id)?.input ?? cache.get(id)?.input ?? id;
   hero.classList.add('is-exploring');
   fillDetail(id);
   detail.hidden = false;
@@ -310,14 +271,16 @@ function fillDetail(id: string): void {
   const row = rows.find((r) => idOf(r) === id) ?? cache.get(id);
   const input = wallet?.input ?? row?.input ?? id;
   const key = parsePublicKey(input);
-  const ring = RINGS[ringOf(input) ?? 0]!;
+  const rich = RICH_BY_ADDRESS.get(input);
+  const type = TYPES[typeOf(input) ?? 0]!;
+  const ring = RINGS[ringOf(input, row?.result?.status ?? rich?.status) ?? 0]!;
 
   const tag = $('d-tag');
-  tag.replaceChildren(`${ring.label} · ${ring.year}`);
-  if (ring.keyOnChain) tag.append(' · ', el('b', '', 'key on chain'));
+  tag.replaceChildren(`${key ? 'Public key' : `${type.label} · ${type.year}`} · `);
+  tag.append(ring.keyOnChain ? el('b', '', ring.label) : ring.label);
   if (wallet) tag.append(` · ${GROUPS[wallet.group]}`);
-  $('d-name').textContent = wallet?.name ?? row?.name ?? (key ? 'Your public key' : 'Your address');
-  $('d-note').textContent = wallet?.note ?? (row ? noteOf(row) : '');
+  $('d-name').textContent = wallet?.name ?? (rich ? richName(rich) : undefined) ?? row?.name ?? (key ? 'Your public key' : 'Your address');
+  $('d-note').textContent = wallet?.note ?? (rich ? richNote(rich) : row ? noteOf(row) : '');
   $('d-id').textContent = input;
   const links = $('d-links');
   links.replaceChildren();
@@ -345,13 +308,19 @@ function fillDetail(id: string): void {
   }
 
   const source = $('d-source');
-  source.hidden = !wallet;
+  source.hidden = !wallet && !rich;
+  if (!wallet && rich) {
+    source.replaceChildren('Listed in the ', link(RICH_SOURCE.url, RICH_SOURCE.label), '. Balance and verdict come from a live lookup.');
+  }
   if (wallet) {
     source.replaceChildren(wallet.group === 'satoshi' ? '' : 'Label: ');
     source.append(wallet.source.url ? link(wallet.source.url, wallet.source.label) : wallet.source.label);
     source.append('. Balance and verdict come from a live lookup.');
   }
-  $('d-all').hidden = !rows.some((r) => r.result || r.error);
+  // The list under the map tallies every check this visit. It only adds something once there are two.
+  const checked = rows.filter((r) => r.result || r.error).length;
+  $('d-all').hidden = checked < 2;
+  $('d-all').textContent = `Compare your ${checked} checks`;
   map.reframe();
 }
 
@@ -509,4 +478,9 @@ function writeStore(value: string): void {
   } catch {
     /* storage unavailable: the endpoint just won't be remembered */
   }
+}
+
+function richLabel(input: string): string | undefined {
+  const r = RICH_BY_ADDRESS.get(input);
+  return r ? richName(r) : undefined;
 }
