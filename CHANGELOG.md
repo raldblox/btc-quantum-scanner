@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+## [0.7.5] - 2026-12-07
+
+### Added
+
+- BIP-360 simulation. "Simulate BIP-360" on the map moves holders, one after another, from the inner rings to fresh P2MR outputs on the outer ring. The Satoshi-era keys stay, shown as exposed, since those coins have never moved. A slider under "How the verdicts work" does the same for the exposed total, using the same order of who moves first.
+- The report's attack vectors switch between "Today" and "After BIP-360". After: long exposure closed (a P2MR output holds only a Merkle root), short exposure still open while spending (BIP-360 adds no post-quantum signatures), hash attack out of reach (about 2^128 steps for a 256-bit root). A note says BIP-360 is a draft, that anyone can spend coins sent to a bc1z… address until it activates, and that migration needs a fresh key.
+
+### Changed
+
+- The wallet report is built around the three quantum attack vectors the research names: long-exposure (Shor's algorithm on a public key already on chain), short-exposure (breaking a key in the minutes a spend waits for a block) and the hash attack (Grover's algorithm on the address hash). Each card says whether it is open, closed or out of reach for this address, with one figure and one line on why. The diagrams, the exposure window and the long captions are gone.
+- What to do is a row of short numbered steps. The raw on-chain numbers sit under a collapsed "On-chain details".
+- Labels use standard terms. Statuses read "Key exposed", "Key hidden" and "Key exposed, empty". Rings read "Exposed by output type", "Exposed by a spend" and "Not exposed".
+
 ## [0.7.4] - 2026-12-07
 
 ### Changed

@@ -1,11 +1,13 @@
 {
   "name": "btc-quantum-scanner",
-  "version": "0.7.4",
+  "version": "0.7.5",
   "private": true,
   "description": "See how much of your bitcoin sits under a public key a quantum computer could attack.",
   "license": "MIT",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
