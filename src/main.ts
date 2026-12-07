@@ -2,7 +2,7 @@ import './style.css';
 import { AddressError, parseAddress, TYPE_LABELS, type ParsedAddress } from './address';
 import { DEFAULT_ENDPOINT, fetchAddressInfo, fetchScripthashInfo, LookupError } from './esplora';
 import { assess, assessKey, formatBtc, FRESH, type Assessment, type KeyPart } from './exposure';
-import { createMap, normalize, RINGS, ringOf, STATS } from './map';
+import { createMap, migrates, normalize, RINGS, ringOf, STATS } from './map';
 import { renderReport, STATUS_LABEL } from './report';
 import { TYPES, typeOf } from './rings';
 import { PRESETS } from './presets';
@@ -110,28 +110,75 @@ $('share').addEventListener('click', () => {
   void copy(url.toString(), 'Link copied. It contains this address or key.');
 });
 
-// How it works: what the snapshot of the largest addresses found.
-{
-  const exposed = STATS.reduce((a, r) => a + r.exposed, 0);
+// How it works: what the snapshot of the largest addresses found, and the BIP-360 simulation that
+// moves it. The map and this figure use the same order of who moves first (see migrates).
+(() => {
+  const exposedList = RICH.filter((r) => r.status === 'exposed');
   const total = STATS.reduce((a, r) => a + r.total, 0);
-  const share = total ? exposed / total : 0;
   const btc = (n: number) => Math.round(n).toLocaleString('en-US');
   const stat = $('stat');
   const big = el('p', 'stat-figure');
-  big.append(btc(exposed), ' ', el('span', 'unit', 'BTC'));
   const bar = el('div', 'stat-bar');
   bar.setAttribute('aria-hidden', 'true');
   const fill = el('i', '');
-  fill.style.width = `${share * 100}%`;
   bar.append(fill);
   const cap = el('figcaption', '');
-  cap.append(
-    `sit behind a public key that is already on chain: ${Math.floor(share * 100)}% of the ${btc(total)} BTC held by the `,
-    link(RICH_SOURCE.url, `${RICH.length.toLocaleString('en-US')} largest addresses`),
-    ` on ${RICH_DATE}. Every one was checked against the chain for this page.`,
-  );
-  stat.append(big, bar, cap);
-}
+  const sim = el('div', 'stat-sim');
+  const label = el('label', '');
+  label.htmlFor = 'share';
+  const range = el('input', '');
+  range.type = 'range';
+  range.id = 'share';
+  range.min = '0';
+  range.max = '100';
+  range.step = '5';
+  range.value = '0';
+  const out = el('output', '');
+  out.htmlFor.add('share');
+  label.append('Simulate BIP-360: holders who move to P2MR ', out);
+  sim.append(label, range, el('p', 'hint', 'Coins whose keys are lost, such as the early P2PK coins attributed to Satoshi, cannot move at any share.'));
+  stat.append(big, bar, cap, sim);
+
+  const toggle = $('sim');
+  const msg = $('sim-msg');
+  let anim = 0;
+  const set = (share: number) => {
+    const exposed = exposedList.reduce((a, r) => a + (migrates(r.address, share) ? 0 : r.sats), 0) / 1e8;
+    const pct = total ? exposed / total : 0;
+    big.replaceChildren(btc(exposed), ' ', el('span', 'unit', 'BTC'));
+    fill.style.width = `${pct * 100}%`;
+    cap.replaceChildren(
+      `sit behind a public key that is already on chain: ${Math.floor(pct * 100)}% of the ${btc(total)} BTC held by the `,
+      link(RICH_SOURCE.url, `${RICH.length.toLocaleString('en-US')} largest addresses`),
+      share > 0 ? ` on ${RICH_DATE}, if ${Math.round(share * 100)}% of their holders moved to fresh P2MR outputs.` : ` on ${RICH_DATE}. Every one was checked against the chain for this page.`,
+    );
+    range.value = String(Math.round(share * 100));
+    out.value = `${Math.round(share * 100)}%`;
+    stat.classList.toggle('is-sim', share > 0);
+    toggle.setAttribute('aria-pressed', String(share > 0));
+    toggle.textContent = share > 0 ? 'Back to today' : 'Simulate BIP-360';
+    msg.textContent = share > 0 ? 'Simulation: holders move to fresh P2MR outputs (BIP-360, a draft). Satoshi-era keys stay.' : '';
+    map.simulate(share);
+  };
+  range.addEventListener('input', () => {
+    cancelAnimationFrame(anim);
+    set(Number(range.value) / 100);
+  });
+  toggle.addEventListener('click', () => {
+    cancelAnimationFrame(anim);
+    if (toggle.getAttribute('aria-pressed') === 'true') return set(0);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return set(1);
+    // Holders move one after another over a few seconds, so the rings visibly empty.
+    const t0 = performance.now();
+    const step = (t: number) => {
+      const p = Math.min(1, (t - t0) / 3000);
+      set(p);
+      if (p < 1) anim = requestAnimationFrame(step);
+    };
+    anim = requestAnimationFrame(step);
+  });
+  set(0);
+})();
 
 
 /** Checks entries one by one, flying to each. Results add up over the visit; a repeat is checked again. */

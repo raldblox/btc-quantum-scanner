@@ -1,13 +1,13 @@
 /**
- * The wallet report under the map: everything the scanner knows about one address or key, drawn as an
- * attack path and an exposure window, with the on-chain facts and a calm path forward. It is built from
+ * The wallet report under the map: where one address or key stands on each quantum attack vector, what
+ * its holder can do, and the on-chain facts behind it. It is built from
  * the same lookup as the verdict, so it never makes requests of its own.
  */
 import { parseAddress, TYPE_LABELS, type ParsedAddress } from './address';
 import { formatBtc, type Assessment, type Status } from './exposure';
 import { parsePublicKey } from './pubkey';
 import type { RichAddress } from './rich';
-import { RINGS, ringOf, TYPES, typeOf } from './rings';
+import { TYPES, typeOf } from './rings';
 
 export interface ReportInput {
   input: string;
@@ -25,9 +25,9 @@ export interface ReportInput {
 }
 
 export const STATUS_LABEL: Record<Status, string> = {
-  exposed: 'Exposed',
-  hidden: 'Hidden',
-  spent: 'Empty, key public',
+  exposed: 'Key exposed',
+  hidden: 'Key hidden',
+  spent: 'Key exposed, empty',
   unused: 'Unused',
   unknown: 'Unknown',
 };
@@ -50,172 +50,251 @@ const REVEALED: Record<NonNullable<Assessment['revealedBy']>, string> = {
   mempool: 'Shown by a spend now waiting in the mempool.',
 };
 
-/** A 2009 block reward: the size of most Satoshi-era keys. */
-const EARLY_REWARD = 50;
-
 export function renderReport(target: HTMLElement, r: ReportInput): void {
   const a = r.result;
   const key = parsePublicKey(r.input);
   const t = key ? null : safeType(r.input);
-  const script = t === 'p2sh' || t === 'p2wsh';
   const status: Status | 'error' | 'pending' = a?.status ?? (r.error ? 'error' : 'pending');
   target.dataset.status = status;
 
   const head = el('header', 'rp-head');
-  head.append(el('p', 'rp-tag', r.tag), el('h2', 'rp-name', r.name));
-  if (r.note) head.append(el('p', 'rp-note', r.note));
-  head.append(el('code', 'rp-id', r.input));
-  const line = el('div', 'rp-verdict');
+  const who = el('div', 'rp-who');
+  who.append(el('p', 'rp-tag', r.tag), el('h2', 'rp-name', r.name), el('code', 'rp-id', r.input));
+  const verdict = el('div', 'rp-verdict');
   const pill = el('span', `pill ${status}`);
   pill.append(el('i', 'dot'), a ? STATUS_LABEL[a.status] : r.error ? 'Not checked' : 'Checking…');
-  line.append(pill);
+  verdict.append(pill);
   if (a) {
     const fig = el('p', 'rp-figure');
     fig.append(formatBtc(a.balanceSats), ' ', el('span', 'unit', 'BTC'));
-    line.append(fig);
+    verdict.append(fig);
   }
-  head.append(line);
-  head.append(el('p', 'rp-reason', a?.reason ?? r.error ?? 'Looking this up…'));
+  head.append(who, verdict);
 
   const body = el('div', 'rp-body');
-  if (a) {
-    body.append(
-      figure('How an attack would reach these coins', attackPath(r.input, a, key !== null, t), attackCaption(a, script)),
-      figure('How long the key is visible', exposureWindow(a), windowCaption(a)),
-    );
-    if (a.parts) body.append(partsBlock(a.parts, r.explorer));
-    body.append(facts(r, a, key !== null, t, script));
-    body.append(pathForward(a, r.labelled, t));
+  if (a && a.status !== 'unknown') {
+    body.append(vectors(a, t), pathForward(a, r.labelled, t));
   } else {
-    body.append(facts(r, undefined, key !== null, t, script));
+    body.append(el('p', 'rp-reason', a?.reason ?? r.error ?? 'Looking this up…'));
   }
+  body.append(details(r, a, key !== null, t));
 
   const foot = el('footer', 'rp-foot');
   if (r.source) foot.append(r.source);
   target.replaceChildren(head, body, foot);
 }
 
-// ── Graphics ────────────────────────────────────────────────────────────────────────────────────────
+// ── Attack vectors ──────────────────────────────────────────────────────────────────────────────────
 
-/** Private key → public key → address → coins, with the way back an attacker would need. */
-function attackPath(input: string, a: Assessment, isKey: boolean, t: ParsedAddress['type'] | null): SVGSVGElement {
-  const pub = a.revealedBy !== undefined;
-  const taproot = t === 'p2tr';
-  const bare = isKey && a.revealedBy === 'output';
-  const empty = a.balanceSats === 0;
-  const W = 790;
-  const xs = [80, 290, 500, 710];
-  const y = 46;
-  const svg = svgEl('svg', { viewBox: `0 0 ${W} 166`, class: 'rp-path', role: 'img' });
-  svg.append(svgTitle(`Attack path: the public key is ${pub ? 'on chain' : 'not on chain yet'}.`));
-
-  const nodes: { title: string; sub: string; cls: string }[] = [
-    { title: 'Private key', sub: 'Only the owner has it', cls: 'n-secret' },
-    { title: 'Public key', sub: pub ? 'On chain' : 'Not on chain yet', cls: pub ? 'n-open' : 'n-closed' },
-    taproot
-      ? { title: 'Address', sub: 'Is the key itself', cls: 'n-open' }
-      : bare
-        ? { title: 'Output', sub: 'Locks to the key', cls: 'n-open' }
-        : { title: isKey ? 'Addresses' : 'Address', sub: script(input) ? 'Hash of a script' : 'Hash of the key', cls: pub ? 'n-plain' : 'n-shield' },
-    { title: 'Coins', sub: `${short(a.balanceSats)} BTC`, cls: empty ? 'n-plain' : pub ? 'n-open' : 'n-plain' },
-  ];
-  const links = ['derives', taproot || bare ? 'is written in' : 'hashes to', 'holds'];
-
-  // Forward arrows: always easy.
-  for (let i = 0; i < 3; i++) {
-    const x1 = xs[i]! + 70;
-    const x2 = xs[i + 1]! - 70;
-    svg.append(svgEl('line', { x1, y1: y, x2: x2 - 6, y2: y, class: 'fwd' }));
-    svg.append(svgEl('path', { d: `M${x2 - 8},${y - 4} L${x2},${y} L${x2 - 8},${y + 4}`, class: 'fwd-head' }));
-    svg.append(svgText(links[i]!, (x1 + x2) / 2, y - 10, 'lbl'));
-  }
-  nodes.forEach((n, i) => {
-    const g = svgEl('g', { class: `node ${n.cls}` });
-    g.append(svgEl('rect', { x: xs[i]! - 70, y: y - 30, width: 140, height: 60, rx: 10 }));
-    g.append(svgText(n.title, xs[i]!, y - 4, 'n-title'));
-    g.append(svgText(n.sub, xs[i]!, y + 15, 'n-sub'));
-    svg.append(g);
-  });
-
-  // The way back, from the public key to the private key: the step a quantum computer or a curve break would take.
-  const back = svgEl('path', { d: `M${xs[1]},${y + 32} C${xs[1]},${y + 92} ${xs[0]},${y + 92} ${xs[0]},${y + 34}`, class: pub ? 'back open' : 'back closed' });
-  svg.append(back);
-  svg.append(svgEl('path', { d: `M${xs[0]! - 5},${y + 42} L${xs[0]},${y + 33} L${xs[0]! + 5},${y + 42}`, class: pub ? 'back-head open' : 'back-head closed' }));
-  svg.append(svgText(pub ? 'The way back: no computer can take it today' : 'The way back needs the public key first', (xs[0]! + xs[1]!) / 2, y + 108, pub ? 'back-lbl open' : 'back-lbl'));
-  if (!pub && !taproot && !bare) {
-    // The hash is the shield while the key stays hidden.
-    svg.append(svgText('the only thing on chain', xs[2]!, y + 50, 'lbl shield'));
-  }
-  return svg;
+type State = 'open' | 'window' | 'closed' | 'none';
+interface Vector {
+  name: string;
+  how: string;
+  state: State;
+  chip: string;
+  stat: string;
+  statLbl: string;
+  /** How much of the coins' life the attack has to work in, 0 to 1. */
+  window: number;
+  here: string;
 }
 
-/** Arrive → sit → spend → confirmed, with the stretch where the key is visible shaded. */
-function exposureWindow(a: Assessment): SVGSVGElement {
-  const svg = svgEl('svg', { viewBox: '0 0 720 92', class: 'rp-window', role: 'img' });
-  const L = 40;
-  const R = 680;
-  const y = 36;
-  const spend = 560;
-  const conf = 610;
+const CHIP: Record<State, string> = { open: 'open', window: 'window', closed: 'closed', none: 'none' };
+
+/**
+ * The three ways a quantum computer could reach bitcoin, as the research names them, and where this
+ * address stands on each. All three start from, or end at, the public key.
+ */
+function vectors(a: Assessment, t: ParsedAddress['type'] | null): HTMLElement {
   const pub = a.revealedBy !== undefined;
   const empty = a.balanceSats === 0;
-  const unused = a.status === 'unused';
-  svg.append(svgTitle(pub ? 'The key stays visible for as long as the coins sit.' : 'The key is visible only while a spend waits for its block.'));
+  const keyInOutput = t === 'p2tr' || a.revealedBy === 'output' || a.revealedBy === 'address';
+  const bits = t === 'p2wsh' ? 256 : 160;
+  const what = t === 'p2sh' || t === 'p2wsh' ? 'script' : 'key';
 
-  svg.append(svgEl('line', { x1: L, y1: y, x2: R, y2: y, class: 'axis' }));
-  if (!unused) {
-    if (pub && !empty) {
-      svg.append(svgEl('rect', { x: L, y: y - 9, width: R - L, height: 18, rx: 3, class: 'band open' }));
-      svg.append(svgText('Key visible the whole time the coins sit', (L + R) / 2, y + 4, 'band-lbl'));
-    } else if (pub && empty) {
-      svg.append(svgEl('rect', { x: L, y: y - 9, width: R - L, height: 18, rx: 3, class: 'band spent' }));
-      svg.append(svgText('Key visible, but nothing left to take', (L + R) / 2, y + 4, 'band-lbl'));
-    } else {
-      svg.append(svgEl('rect', { x: spend, y: y - 9, width: conf - spend, height: 18, rx: 3, class: 'band brief' }));
-      svg.append(svgText('Only a hash is visible while the coins sit', (L + spend) / 2, y - 16, 'lbl'));
-    }
-  }
-  const ticks: [number, string][] = [
-    [L, 'Coins arrive'],
-    [spend, 'Spend sent'],
-    [conf, 'In a block'],
-  ];
-  for (const [x, label] of ticks) {
-    svg.append(svgEl('line', { x1: x, y1: y + 12, x2: x, y2: y + 20, class: 'tick' }));
-    svg.append(svgText(label, x, y + 36, 'lbl', x === L ? 'start' : x === conf ? 'start' : 'end'));
-  }
-  if (!pub && !unused) svg.append(svgText('about 10 minutes', (spend + conf) / 2, y - 16, 'lbl brief'));
-  if (unused) svg.append(svgText('Nothing has arrived yet', (L + R) / 2, y - 14, 'lbl'));
-  return svg;
+  const long: Vector = pub
+    ? {
+        name: 'Long-exposure attack',
+        how: 'Shor’s algorithm, or a new mathematical break of the curve, works out the private key from a public key that is already on chain.',
+        state: empty ? 'none' : 'open',
+        chip: empty ? 'Open, nothing to take' : 'Open',
+        stat: 'No limit',
+        statLbl: 'time to attack',
+        window: 1,
+        here: empty
+          ? 'The key is public, but the address is empty. Coins sent here later would be exposed.'
+          : `The public key is on chain${a.revealedBy === 'spend' || a.revealedBy === 'mempool' ? ' from an earlier spend' : ''}, so all ${short(a.balanceSats)} BTC sit within reach for as long as they stay.`,
+      }
+    : {
+        name: 'Long-exposure attack',
+        how: 'Shor’s algorithm, or a new mathematical break of the curve, works out the private key from a public key that is already on chain.',
+        state: 'closed',
+        chip: 'Closed',
+        stat: 'None',
+        statLbl: 'public key on chain',
+        window: 0,
+        here: `Only a hash of the ${what} is on chain, so there is no public key to start from.`,
+      };
+
+  const shortV: Vector = {
+    name: 'Short-exposure attack',
+    how: 'A spend has to publish the public key. An attacker would break it while the spend waits for a block, then race it with a higher fee.',
+    state: pub ? 'none' : 'window',
+    chip: pub ? 'Overtaken' : 'While spending',
+    stat: '~10 min',
+    statLbl: 'per spend, until the next block',
+    window: 0.04,
+    here: pub
+      ? 'The key is already public, so the long-exposure attack would come first.'
+      : 'The coins are safe while they sit. The only opening is the few minutes after each spend is sent.',
+  };
+
+  const hash: Vector = keyInOutput
+    ? {
+        name: 'Hash attack',
+        how: 'Grover’s algorithm searches for a public key that matches an address hash. It only gives a square-root speed-up.',
+        state: 'none',
+        chip: 'Not relevant',
+        stat: 'No hash',
+        statLbl: 'protects this key',
+        window: 0,
+        here: t === 'p2tr' ? 'A Taproot address is the public key itself, so there is no hash to break.' : 'The key is written on chain in full, so there is no hash to break.',
+      }
+    : pub
+      ? {
+          name: 'Hash attack',
+          how: 'Grover’s algorithm searches for a public key that matches an address hash. It only gives a square-root speed-up.',
+          state: 'none',
+          chip: 'Bypassed',
+          stat: 'Bypassed',
+          statLbl: 'the key is already public',
+          window: 0,
+          here: `The hash protected the ${what} until it was published. It no longer does.`,
+        }
+      : {
+          name: 'Hash attack',
+          how: 'Grover’s algorithm searches for a public key that matches an address hash. It only gives a square-root speed-up.',
+          state: 'closed',
+          chip: 'Out of reach',
+          stat: `2^${bits / 2}`,
+          statLbl: `steps to reverse a ${bits}-bit hash`,
+          window: 0,
+          here: 'Considered out of reach, even for a quantum computer. This is what keeps an unspent address safe.',
+        };
+
+  return vectorSection([long, shortV, hash]);
 }
 
-function attackCaption(a: Assessment, isScript: boolean): string {
-  if (!a.revealedBy) {
-    return `Going forward is easy: a private key gives its public key, and the public key gives the address. Going back is the hard part, and it starts from the public key. Here only a hash of ${isScript ? 'the script' : 'it'} is on chain, so there is nothing to start from.`;
-  }
-  return `Going forward is easy: a private key gives its public key. Going back, from the public key to the private key, is what Shor's algorithm on a large quantum computer, or a new mathematical attack on the curve, would do. No computer can do it today. The public key here is already on chain, so ${a.balanceSats ? 'these coins would be within reach if that ever changes' : 'anything sent here later would be within reach if that ever changes'}.`;
+/**
+ * The same three attacks for coins moved, with a fresh key, into a P2MR output (BIP-360, a draft).
+ * The output holds only the Merkle root of its spending scripts, so no key waits on chain; a spend
+ * still shows one Schnorr key, since BIP-360 adds no post-quantum signatures.
+ */
+const AFTER: Vector[] = [
+  {
+    name: 'Long-exposure attack',
+    how: 'Shor’s algorithm, or a new mathematical break of the curve, works out the private key from a public key that is already on chain.',
+    state: 'closed',
+    chip: 'Closed',
+    stat: 'None',
+    statLbl: 'public key on chain',
+    window: 0,
+    here: 'A P2MR output holds only the Merkle root of its spending scripts. There is no key-path spend, so no key waits on chain.',
+  },
+  {
+    name: 'Short-exposure attack',
+    how: 'A spend has to publish the public key. An attacker would break it while the spend waits for a block, then race it with a higher fee.',
+    state: 'window',
+    chip: 'While spending',
+    stat: '~10 min',
+    statLbl: 'per spend, until the next block',
+    window: 0.04,
+    here: 'A spend still shows one script and its Schnorr key. BIP-360 adds no post-quantum signatures; that is left to a later proposal.',
+  },
+  {
+    name: 'Hash attack',
+    how: 'Grover’s algorithm searches for scripts that match the committed hash. It only gives a square-root speed-up.',
+    state: 'closed',
+    chip: 'Out of reach',
+    stat: '2^128',
+    statLbl: 'steps to reverse a 256-bit Merkle root',
+    window: 0,
+    here: 'The root is a 256-bit hash, longer than the 160-bit hash in a legacy address.',
+  },
+];
+
+function vectorSection(today: Vector[]): HTMLElement {
+  const box = el('section', 'rp-vectors');
+  const bar = el('div', 'rp-vbar');
+  bar.append(el('h3', '', 'Attack vectors'));
+  const seg = el('div', 'seg');
+  seg.setAttribute('role', 'group');
+  seg.setAttribute('aria-label', 'Show attack vectors');
+  const now = el('button', '', 'Today');
+  const after = el('button', '', 'After BIP-360');
+  for (const b of [now, after]) b.type = 'button';
+  seg.append(now, after);
+  bar.append(seg);
+  const grid = el('div', 'rp-vgrid');
+  const note = el('p', 'rp-today');
+  const show = (sim: boolean) => {
+    now.setAttribute('aria-pressed', String(!sim));
+    after.setAttribute('aria-pressed', String(sim));
+    box.classList.toggle('is-p2mr', sim);
+    grid.replaceChildren(...(sim ? AFTER : today).map(vectorCard));
+    note.replaceChildren(
+      ...(sim
+        ? [
+            el('b', '', 'Simulation. '),
+            'BIP-360 (P2MR, bc1z… addresses) is a draft and not active. Until a soft fork activates it, anyone can spend coins sent to a bc1z… address. Once it does, move to it with a fresh key: a script tree built from a key that is already public can be rebuilt by an attacker.',
+          ]
+        : ['Each attack needs a large, error-corrected quantum computer, or a new mathematical break of the curve bitcoin signs with. Neither exists today.']),
+    );
+  };
+  now.addEventListener('click', () => show(false));
+  after.addEventListener('click', () => show(true));
+  show(false);
+  box.append(bar, grid, note);
+  return box;
 }
 
-function windowCaption(a: Assessment): string {
-  if (a.status === 'unused') return 'Nothing has happened at this address yet.';
-  if (a.revealedBy) return 'A key that is on chain stays there. An attacker would have as long as the coins sit still, which is why this is called long exposure.';
-  return 'A hidden key appears only when its coins move, and stays out of reach once the spend is in a block. An attacker would need to break it in those minutes, which is why this is called short exposure.';
+function vectorCard(v: Vector): HTMLElement {
+  const card = el('article', `rp-v ${CHIP[v.state]}`);
+  const top = el('div', 'rp-v-top');
+  top.append(el('h4', '', v.name), el('span', 'rp-chip', v.chip));
+  const stat = el('p', 'rp-v-stat');
+  const value = el('b', '');
+  const sup = /^2\^(\d+)$/.exec(v.stat);
+  if (sup) value.append('2', el('sup', '', sup[1]));
+  else value.append(v.stat);
+  stat.append(value, el('span', '', v.statLbl));
+  const meter = el('div', 'rp-meter');
+  meter.setAttribute('aria-hidden', 'true');
+  const fill = el('i', '');
+  fill.style.width = `${v.window * 100}%`;
+  meter.append(fill);
+  card.append(top, stat, meter, el('p', 'rp-v-here', v.here), el('p', 'rp-v-how', v.how));
+  return card;
 }
 
-// ── Facts ───────────────────────────────────────────────────────────────────────────────────────────
+// ── Details ─────────────────────────────────────────────────────────────────────────────────────────
 
-function facts(r: ReportInput, a: Assessment | undefined, isKey: boolean, t: ParsedAddress['type'] | null, isScript: boolean): HTMLElement {
+function details(r: ReportInput, a: Assessment | undefined, isKey: boolean, t: ParsedAddress['type'] | null): HTMLElement {
+  const box = el('details', 'rp-more');
+  box.append(el('summary', '', 'On-chain details'));
   const grid = el('div', 'rp-facts');
-  if (a) grid.append(exposureFacts(r.input, a, isScript), activityFacts(a, isKey, t));
+  if (a) grid.append(activityFacts(a, isKey, t));
   const type = TYPES[typeOf(r.input) ?? 0]!;
   const key = parsePublicKey(r.input);
-  grid.append(
-    dl('Output type', [
-      ['Type', key ? `Public key, ${key.compressed ? 'compressed' : 'uncompressed'}` : t ? TYPE_LABELS[t] : type.name],
-      ['Since', key ? '2009, the first blocks' : type.year],
-      ['On chain', STORES[key ? 'key' : (t ?? 'p2pkh')]!],
-    ]),
-  );
+  const isScript = t === 'p2sh' || t === 'p2wsh';
+  const typeItems: [string, string][] = [
+    ['Type', key ? `Public key, ${key.compressed ? 'compressed' : 'uncompressed'}` : t ? TYPE_LABELS[t] : type.name],
+    ['Since', key ? '2009, the first blocks' : type.year],
+    ['On chain', STORES[key ? 'key' : (t ?? 'p2pkh')]!],
+  ];
+  if (a) typeItems.push([isScript ? 'Keys' : 'Key', a.revealedBy ? (isScript ? 'Shown by an earlier spend, which publishes the script and the keys in it.' : REVEALED[a.revealedBy]) : 'Not on chain yet. Only a hash is.']);
+  if (isScript) typeItems.push(['Multisig', 'A script can hold several keys. If it needs several signatures, each of those keys would have to be broken.']);
+  grid.append(dl('Output type', typeItems));
   if (r.rich) {
     const items: [string, string][] = [
       ['Rank', `Number ${r.rich.rank.toLocaleString('en-US')} by balance among all addresses`],
@@ -227,26 +306,9 @@ function facts(r: ReportInput, a: Assessment | undefined, isKey: boolean, t: Par
     }
     grid.append(dl(`Snapshot, ${r.richDate}`, items));
   }
-  return grid;
-}
-
-function exposureFacts(input: string, a: Assessment, isScript: boolean): HTMLElement {
-  const ring = ringOf(input, a.status);
-  const long = ring === 0 || ring === 1;
-  const items: [string, string][] = [
-    ['Ring', ring === null ? 'Unknown' : RINGS[ring]!.label],
-    ['Class', a.status === 'unused' ? 'Nothing here yet' : long ? 'Long exposure' : 'Short exposure'],
-    [isScript ? 'Keys' : 'Key', a.revealedBy ? (isScript ? 'Shown by an earlier spend, which publishes the script and the keys in it.' : REVEALED[a.revealedBy]) : 'Not on chain yet. Only a hash is.'],
-  ];
-  if (a.balanceSats > 0) {
-    const ratio = a.balanceSats / 1e8 / EARLY_REWARD;
-    items.push([
-      'At stake',
-      `${formatBtc(a.balanceSats)} BTC under ${isScript ? 'this script' : 'this one key'}${ratio >= 2 ? `, about ${Math.round(ratio).toLocaleString('en-US')} times a 2009 mining key's 50 BTC` : ''}`,
-    ]);
-  }
-  if (isScript) items.push(['Multisig', 'A script can hold several keys. If it needs several signatures, each of those keys would have to be broken.']);
-  return dl('Exposure', items);
+  box.append(grid);
+  if (a?.parts) box.append(partsBlock(a.parts, r.explorer));
+  return box;
 }
 
 function activityFacts(a: Assessment, isKey: boolean, t: ParsedAddress['type'] | null): HTMLElement {
@@ -256,34 +318,14 @@ function activityFacts(a: Assessment, isKey: boolean, t: ParsedAddress['type'] |
   // Totals past 2^53 satoshis are only exact to a few satoshis, so they are shown in whole BTC.
   const btc = (sats: number) => (sats > Number.MAX_SAFE_INTEGER ? `about ${n(Math.round(sats / 1e8))}` : formatBtc(sats));
   const plural = (x: number, one: string, many: string) => `${n(x)} ${x === 1 ? one : many}`;
-  const box = dl('On chain', [
+  return dl('Activity', [
     ['Received', `${btc(act.receivedSats)} BTC in ${plural(act.outputs, 'output', 'outputs')}`],
     ['Sent', act.spentOutputs ? `${btc(act.sentSats)} BTC from ${plural(act.spentOutputs, 'output', 'outputs')}` : 'Never'],
     ['Transactions', `${n(act.txs)}${act.pendingTxs ? `, plus ${n(act.pendingTxs)} waiting in the mempool` : ''}`],
     ...(!isKey && t !== 'p2tr' && act.outputs > 1
-      ? [
-          [
-            'Reuse',
-            act.spentOutputs
-              ? `Paid ${n(act.outputs)} times and has spent, so whatever arrived after the first spend landed under a public key.`
-              : `Paid ${n(act.outputs)} times and never spent. Reuse alone has not shown the key yet.`,
-          ] as [string, string],
-        ]
+      ? [['Reuse', act.spentOutputs ? `Paid ${n(act.outputs)} times and has spent, so coins that arrived after the first spend sit under a public key.` : `Paid ${n(act.outputs)} times and never spent. Reuse alone has not shown the key yet.`] as [string, string]]
       : []),
   ]);
-  // Outputs: spent and still unspent, as one bar.
-  if (act.outputs > 0) {
-    const unspent = act.outputs - act.spentOutputs;
-    const bar = el('div', 'rp-bar');
-    bar.setAttribute('role', 'img');
-    bar.setAttribute('aria-label', `${n(unspent)} of ${n(act.outputs)} outputs unspent`);
-    const fill = el('i', 'unspent');
-    fill.style.width = `${Math.max(unspent ? 1.5 : 0, (unspent / act.outputs) * 100)}%`;
-    bar.append(fill);
-    const legend = el('p', 'rp-bar-lbl', `${n(unspent)} unspent of ${plural(act.outputs, 'output', 'outputs')} received`);
-    box.append(bar, legend);
-  }
-  return box;
 }
 
 function partsBlock(parts: NonNullable<Assessment['parts']>, explorer?: string): HTMLElement {
@@ -317,29 +359,15 @@ function partsBlock(parts: NonNullable<Assessment['parts']>, explorer?: string):
 
 function pathForward(a: Assessment, labelled: boolean, t: ParsedAddress['type'] | null): HTMLElement {
   const box = el('section', 'rp-forward');
-  box.append(el('h3', '', labelled ? 'Path forward, for whoever holds it' : 'Path forward'));
-  const fresh = t === 'p2tr' ? 'a fresh bc1q… address (a Taproot address would show its key again)' : 'a fresh address that has never received or spent';
-  const bip = 'Watch BIP-360 (P2MR), a draft for a quantum-resistant output type. Once a type like it is live, moving coins into it would end this exposure.';
+  box.append(el('h3', '', labelled ? 'What its holder can do' : 'What you can do'));
+  const fresh = t === 'p2tr' ? 'a fresh bc1q… address' : 'a fresh, never-used address';
+  const bip = 'Follow BIP-360, a draft output type that keeps keys off chain while coins sit. Once it is live, moving coins into it with a fresh key ends the long exposure.';
   const steps: Record<Status, string[]> = {
-    exposed: [
-      'Nothing has to happen today. No computer can work out a bitcoin private key from its public key.',
-      `When it suits you, send the full balance in one transaction to ${fresh}. That puts the key back behind a hash.`,
-      'Stop receiving to this address. Anything sent here lands under a key that is already public.',
-      bip,
-    ],
-    spent: [
-      'Nothing is held here, so nothing here is at risk.',
-      'Do not send coins to this address again: its key is already public.',
-      'Check the other addresses in the same wallet, in case any of them were reused.',
-    ],
-    hidden: [
-      'Nothing to do while the coins sit. Only a hash of the key is on chain.',
-      'When you spend, send the whole balance in one transaction, with any change to a fresh address, so nothing stays behind a key that the spend reveals.',
-      'Keep the public key and any xpub private. Wallet services and watch-only apps that hold them can reveal them.',
-      bip,
-    ],
-    unused: ['Nothing has happened at this address.', 'Use it once: receive, then spend the whole balance in one transaction.'],
-    unknown: ['This output type is not defined yet, so its exposure cannot be assessed.', 'Ask your wallet provider what this address type is.'],
+    exposed: ['Nothing is urgent. No computer can do this today.', `Send the full balance in one transaction to ${fresh}. That hides the key behind a hash again.`, 'Stop receiving to this address.', bip],
+    spent: ['Nothing is held here, so nothing is at risk.', 'Don’t send coins here again: the key is public.', 'Check the wallet’s other addresses for reuse.'],
+    hidden: ['Nothing to do while the coins sit.', 'When you spend, send the whole balance in one transaction, change to a fresh address.', 'Keep the public key and xpub private.', bip],
+    unused: ['Nothing has happened here yet.', 'Use it once: receive, then spend the whole balance in one transaction.'],
+    unknown: ['This output type is not defined yet.', 'Ask your wallet provider what it is.'],
   };
   const ol = el('ol', '');
   for (const s of steps[a.status]) ol.append(el('li', '', s));
@@ -349,13 +377,6 @@ function pathForward(a: Assessment, labelled: boolean, t: ParsedAddress['type'] 
 
 // ── Helpers ─────────────────────────────────────────────────────────────────────────────────────────
 
-function figure(title: string, art: SVGSVGElement, caption: string): HTMLElement {
-  const f = el('figure', 'rp-fig');
-  f.append(el('h3', '', title), art);
-  const c = el('figcaption', '', caption);
-  f.append(c);
-  return f;
-}
 
 function dl(title: string, items: [string, string][]): HTMLElement {
   const box = el('section', 'rp-dl');
@@ -366,10 +387,6 @@ function dl(title: string, items: [string, string][]): HTMLElement {
   return box;
 }
 
-function script(input: string): boolean {
-  const t = safeType(input);
-  return t === 'p2sh' || t === 'p2wsh';
-}
 
 function safeType(input: string): ParsedAddress['type'] | null {
   try {
@@ -387,22 +404,6 @@ function short(sats: number): string {
   return btc.toLocaleString('en-US', { maximumSignificantDigits: 3 });
 }
 
-const SVG = 'http://www.w3.org/2000/svg';
-function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>): SVGElementTagNameMap[K] {
-  const node = document.createElementNS(SVG, tag);
-  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
-  return node;
-}
-function svgText(text: string, x: number, y: number, cls: string, anchor = 'middle'): SVGTextElement {
-  const t = svgEl('text', { x, y, class: cls, 'text-anchor': anchor });
-  t.textContent = text;
-  return t;
-}
-function svgTitle(text: string): SVGTitleElement {
-  const t = svgEl('title', {});
-  t.textContent = text;
-  return t;
-}
 
 function link(href: string, text: string): HTMLAnchorElement {
   const a = el('a', '', text);

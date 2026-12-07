@@ -2,7 +2,7 @@
  * The key map: three rings on a dark plane around Bitcoin, seen from just above the ground, by how long
  * an attacker would have to break each wallet's key (see RINGS). The rings turn slowly.
  *
- *   key public from the start · key revealed by spending · key still hashed
+ *   exposed by output type · exposed by a spend · not exposed
  *
  * Every wallet sits on its ring among the largest addresses on chain, each a small dot. A wallet moves
  * rings when a live check finds its key has been revealed. The nearest wallet in reach takes the pointer and rises; the ground, the
@@ -47,6 +47,11 @@ type MapNode = NodeSpec & {
   r: number;
   /** Where it sits across its belt, from -BELT to BELT. */
   off: number;
+  /** In the BIP-360 simulation: moved out to a fresh P2MR output, with the ring it came from. */
+  migrated?: boolean;
+  home?: number;
+  /** In the simulation: a Satoshi-era key that cannot move, shown as exposed since its output holds the key. */
+  stays?: boolean;
   /** One of the largest addresses; weight runs 0 to 1 with its balance. */
   rich?: boolean;
   weight?: number;
@@ -72,7 +77,17 @@ export type KeyMap = {
   focus(id: string | null): Promise<void>;
   /** Re-aims the camera after the detail panel changes size. */
   reframe(): void;
+  /** BIP-360 simulation: this share of holders (0 to 1) move their coins to fresh P2MR outputs. */
+  simulate(share: number): void;
 };
+
+/**
+ * Whether a wallet moves at this share in the BIP-360 simulation. The same hash orders the map and
+ * the exposed total, so both agree at every share.
+ */
+export function migrates(id: string, share: number): boolean {
+  return hash(`${id}#p2mr`) < share;
+}
 
 const COLORS: Record<string, string> = {
   exposed: '#ff6b5e',
@@ -86,9 +101,9 @@ const COLORS: Record<string, string> = {
   pending: '#ffffff',
 };
 const STATE_TEXT: Partial<Record<NodeState, string>> = {
-  exposed: 'Exposed',
-  hidden: 'Hidden',
-  spent: 'Empty, key public',
+  exposed: 'Key exposed',
+  hidden: 'Key hidden',
+  spent: 'Key exposed, empty',
   unused: 'Unused',
   unknown: 'Unknown',
   error: 'Not checked',
@@ -284,7 +299,7 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
       if (Math.abs(d) > 0.002) moving = true;
       n.lift = Math.abs(d) < 0.002 ? target : n.lift + d * k(7);
     }
-    const pulsing = [...nodes.values()].some((n) => n.shown && (n.state === 'pending' || (n.state === 'exposed' && !n.rich)));
+    const pulsing = [...nodes.values()].some((n) => n.shown && (n.state === 'pending' || (look(n) === 'exposed' && !n.rich)));
     if (!dirty && !moving && !pulsing && !landing) return;
     dirty = false;
 
@@ -453,10 +468,10 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
         core();
         cored = true;
       }
-      const col = COLORS[n.state] ?? COLORS.idle!;
+      const col = COLORS[look(n)] ?? COLORS.idle!;
       if (n.rich && n.lift < 0.05) {
         // A large address at rest: a plain dot, sized by balance.
-        ctx.fillStyle = n.state === 'exposed' || n.state === 'spent' ? '#ff6b5e' : '#ffffff';
+        ctx.fillStyle = look(n) === 'exposed' || look(n) === 'spent' ? '#ff6b5e' : '#ffffff';
         ctx.globalAlpha = Math.min(1, 0.55 + 6 / n.depth);
         ctx.beginPath();
         ctx.arc(n.sx, n.sy, n.rad, 0, Math.PI * 2);
@@ -476,7 +491,7 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
       ctx.beginPath();
       ctx.arc(n.sx, n.sy, Math.max(1.6, n.rad * 0.32), 0, Math.PI * 2);
       ctx.fill();
-      if (n.state === 'exposed' && !n.rich && !still) {
+      if (look(n) === 'exposed' && !n.rich && !still) {
         const p = (t * 0.7) % 1;
         ctx.globalAlpha = (1 - p) * 0.5;
         ctx.beginPath();
@@ -506,8 +521,8 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
 
   function label(n: MapNode): void {
     const type = typeOf(n.id);
-    const tag = `${type === null ? '' : `${TYPES[type]!.label} · `}${RINGS[n.ring]!.label}`.toUpperCase();
-    const state = n.state === 'idle' ? (lastPointer === 'touch' ? 'Tap again to open' : 'Click to open') : [STATE_TEXT[n.state], n.balance].filter(Boolean).join(' · ');
+    const tag = (n.migrated ? 'P2MR · simulation' : `${type === null ? '' : `${TYPES[type]!.label} · `}${RINGS[n.ring]!.label}`).toUpperCase();
+    const state = n.stays ? 'Stays exposed: these coins have never moved' : n.migrated ? ['Moved to P2MR (simulation)', n.balance].filter(Boolean).join(' · ') : n.state === 'idle' ? (lastPointer === 'touch' ? 'Tap again to open' : 'Click to open') : [STATE_TEXT[n.state], n.balance].filter(Boolean).join(' · ');
     ctx.save();
     ctx.globalAlpha = Math.min(1, n.lift * 1.5);
     ctx.shadowColor = 'rgba(12,13,15,0.95)';
@@ -528,7 +543,7 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
     ctx.fillText(n.title, x, y + 4);
     ctx.font = '10px "Fragment Mono", ui-monospace, monospace';
     (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '1px';
-    ctx.fillStyle = n.state === 'exposed' || n.state === 'spent' ? '#ff8c80' : 'rgba(255,255,255,0.62)';
+    ctx.fillStyle = look(n) === 'exposed' || look(n) === 'spent' ? '#ff8c80' : 'rgba(255,255,255,0.62)';
     ctx.fillText(state.toUpperCase(), x, y + 22);
     ctx.restore();
   }
@@ -671,6 +686,11 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
     dirty = true;
     if (!running) draw(0);
   };
+  // Changes a node's ring. It keeps its place on screen and slides across, since each ring turns at its own pace.
+  const move = (n: MapNode, ring: number) => {
+    n.bearing += spin * (ORBIT[n.ring]! - ORBIT[ring]!);
+    n.ring = ring;
+  };
 
   return {
     prepare(specs) {
@@ -692,10 +712,8 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
       // keeps its place on screen and slides across, since each ring turns at its own pace.
       if (patch.state && DONE.has(patch.state)) {
         const ring = ringOf(id, patch.state as Status);
-        if (ring !== null && ring !== n.ring) {
-          n.bearing += spin * (ORBIT[n.ring]! - ORBIT[ring]!);
-          n.ring = ring;
-        }
+        if (n.migrated) n.home = ring ?? n.home;
+        else if (ring !== null && ring !== n.ring) move(n, ring);
       }
       refresh();
     },
@@ -734,7 +752,30 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
       retarget();
       refresh();
     },
+    simulate(share) {
+      for (const n of nodes.values()) {
+        // Only coins whose holder can sign can move. The Satoshi-era keys have never moved, and the
+        // addresses drawn around a key follow it rather than move on their own.
+        const home = n.migrated ? n.home! : n.ring;
+        const want = home < 2 && n.group !== 'satoshi' && !n.satellite && migrates(n.id, share);
+        n.stays = share > 0 && n.group === 'satoshi' && home === 0;
+        if (want && !n.migrated) {
+          n.home = n.ring;
+          n.migrated = true;
+          move(n, 2);
+        } else if (!want && n.migrated) {
+          n.migrated = false;
+          move(n, n.home!);
+        }
+      }
+      refresh();
+    },
   };
+}
+
+/** What a node shows: in the simulation, a moved wallet reads as hidden. */
+function look(n: { state: NodeState; migrated?: boolean; stays?: boolean }): NodeState {
+  return n.migrated ? 'hidden' : n.stays ? 'exposed' : n.state;
 }
 
 function hash(id: string): number {

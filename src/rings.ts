@@ -26,14 +26,14 @@ export function typeOf(input: string): number | null {
  * The map's rings: how long an attacker would have to break the key. Close enough together that a
  * lifted wallet raises its neighbors.
  *
- * - Public from the start: the output itself holds the key (P2PK, Taproot), so the time is unlimited.
- * - Revealed by spending: a hashed address whose key a spend or a reused address has already shown.
- * - Still hashed: the key appears only when the coins move, leaving the minutes before the next block.
+ * - Exposed by output type: the output itself holds the key (P2PK, Taproot): long exposure.
+ * - Exposed by a spend: a hashed address whose key an earlier spend has published: long exposure.
+ * - Not exposed: only a hash is on chain; the key appears when the coins move: short exposure.
  */
 export const RINGS = [
-  { label: 'Public from the start', short: 'Long exposure', r: 3, keyOnChain: true },
-  { label: 'Revealed by spending', short: 'Long exposure', r: 4.4, keyOnChain: true },
-  { label: 'Still hashed', short: 'Short exposure', r: 5.8, keyOnChain: false },
+  { label: 'Exposed by output type', short: 'Long exposure', r: 3, keyOnChain: true },
+  { label: 'Exposed by a spend', short: 'Long exposure', r: 4.4, keyOnChain: true },
+  { label: 'Not exposed', short: 'Short exposure', r: 5.8, keyOnChain: false },
 ] as const;
 
 /**
