@@ -126,3 +126,19 @@ export async function fetchFees(endpoint: string, signal?: AbortSignal): Promise
 export async function fetchTip(endpoint: string, signal?: AbortSignal): Promise<number> {
   return Number(await fetchJson(endpoint, 'blocks/tip/height', signal));
 }
+
+/** A transaction as Esplora lists it: enough to find where a key was published. */
+export interface ChainTx {
+  txid: string;
+  status: { confirmed: boolean; block_height?: number; block_time?: number };
+  vin: { txid: string; vout: number; witness?: string[]; scriptsig_asm?: string; prevout?: { scriptpubkey_address?: string } | null }[];
+  vout: { scriptpubkey: string; scriptpubkey_type: string; scriptpubkey_address?: string }[];
+}
+
+/** The latest transactions of an address, or of a script by its hash (64 hex): newest first, up to 50. */
+export async function fetchTxs(endpoint: string, target: string, signal?: AbortSignal): Promise<ChainTx[]> {
+  const path = /^[0-9a-f]{64}$/.test(target) ? `scripthash/${target}/txs` : `address/${encodeURIComponent(target)}/txs`;
+  const body = await fetchJson(endpoint, path, signal, 30_000);
+  if (!Array.isArray(body)) throw new LookupError('Unexpected response from the API');
+  return body as ChainTx[];
+}

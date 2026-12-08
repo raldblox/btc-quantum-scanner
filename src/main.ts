@@ -4,6 +4,7 @@ import { DEFAULT_ENDPOINT, fetchAddressInfo, fetchScripthashInfo, LookupError } 
 import { assess, assessKey, formatBtc, FRESH, type Assessment, type KeyPart, type Status } from './exposure';
 import { createMap, normalize, RINGS, ringOf, type Arrangement } from './map';
 import { runWalletReport } from './walletreport';
+import { thumb } from './seg';
 import { TYPES, typeOf } from './rings';
 import { PRESETS } from './presets';
 import { keyTargets, parsePublicKey, type PublicKey } from './pubkey';
@@ -121,6 +122,7 @@ $('try').replaceChildren(
 
 
 // Arrange by: sorts the map's nodes into sectors.
+thumb($('arrange'));
 for (const b of document.querySelectorAll<HTMLButtonElement>('#arrange button')) {
   b.addEventListener('click', () => {
     for (const o of document.querySelectorAll('#arrange button')) o.setAttribute('aria-pressed', String(o === b));

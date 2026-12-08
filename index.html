@@ -26,8 +26,6 @@
         <span>Exposure Scanner</span>
       </a>
       <span class="nav-links">
-        <a href="#report">Wallet report</a>
-        <a href="#satoshi">Satoshi's coins</a>
         <a href="./how.html">How it works</a>
       </span>
       <a class="nav-cta" href="https://github.com/raldblox/btc-quantum-scanner">Source code</a>
@@ -87,79 +85,8 @@
 
     <main class="wrap">
 
-      <section id="report" class="report wp" aria-labelledby="report-title">
-        <header class="wp-head">
-          <p class="label">Full wallet report</p>
-          <h2 id="report-title">Every coin in a wallet, <span class="dim">and how to move the exposed ones</span></h2>
-          <p class="lede">
-            Pick a wallet on the map and press Full report, or paste one here. The report finds every address the wallet has used, shows
-            which coins sit behind a public key and why, and lays out a migration plan with today's fees. Print it or save it as a PDF.
-          </p>
-        </header>
-      <form id="w-form" class="wp-form frame" autocomplete="off" novalidate>
-        <label for="w-input" class="label">Address, public key, xpub or descriptor</label>
-        <textarea
-          id="w-input"
-          spellcheck="false"
-          autocapitalize="off"
-          rows="4"
-          placeholder="bc1q…, 04678a…, zpub6r… or wpkh([fingerprint/84h/0h/0h]xpub…/&lt;0;1&gt;/*). One per line for a list."
-          aria-describedby="w-msg w-where"
-        ></textarea>
-        <p id="w-where" class="hint">
-          Sparrow: Settings, then Export or copy the descriptor. Bitcoin Core: <code>listdescriptors</code>. Hardware wallets: export the
-          account xpub. Never paste a seed phrase or an xprv: the form refuses both.
-        </p>
-
-        <fieldset class="wp-shared">
-          <legend class="label">Has this xpub ever been given to an app or service?</legend>
-          <p class="hint">Watch-only apps, portfolio trackers, tax tools, wallet servers, exchanges. It changes where the plan sends your coins.</p>
-          <div class="seg" role="radiogroup">
-            <label><input type="radio" name="shared" value="unsure" checked /> Not sure</label>
-            <label><input type="radio" name="shared" value="yes" /> Yes</label>
-            <label><input type="radio" name="shared" value="no" /> Never</label>
-          </div>
-        </fieldset>
-
-        <div class="wp-go">
-          <button id="w-scan" type="submit">Generate report</button>
-          <button id="w-stop" type="button" class="ghost" hidden>Stop</button>
-          <p id="w-msg" class="hint" role="status" aria-live="polite"></p>
-        </div>
-        <div id="w-bar" class="wp-bar" hidden><i></i></div>
-      </form>
-        <section id="w-report" class="wp-report" hidden aria-label="Wallet report"></section>
-      </section>
-
-      <section class="satoshi" id="satoshi" aria-labelledby="satoshi-title">
-        <div class="satoshi-copy">
-          <h2 id="satoshi-title">Satoshi's coins <span class="dim">have their keys on chain</span></h2>
-          <p>
-            In 2009 and 2010, Bitcoin's own software paid mining rewards to pay-to-public-key outputs, which write the public key itself into
-            the blockchain. So every coin attributed to Satoshi sits under a key anyone can read, and most have not moved in over 15 years.
-            Whoever derives one of those private keys, with a quantum computer or a break of the curve, could spend the coins under it.
-            No machine today can.
-          </p>
-          <p class="hint">Check individual early keys with the buttons at the top, or paste any key from a block explorer.</p>
-        </div>
-        <dl class="facts frame">
-          <div>
-            <dt><span class="label">Satoshi's estimated holdings</span>About 1.1M BTC</dt>
-            <dd>
-              From Sergio Lerner's analysis of the "Patoshi" mining pattern across roughly 22,000 early blocks.
-              An outside estimate; this page doesn't compute it.
-            </dd>
-          </div>
-          <div>
-            <dt><span class="label">Held under exposed keys</span>About 6.9M BTC</dt>
-            <dd>
-              About a third of supply, counting every coin whose key is on chain, as
-              <a href="https://www.theblock.co/post/400274/project-eleven-warns-quantum-moment-all-at-once-q-day-early-2030">tracked by Project Eleven</a>
-              in 2026. <a href="https://etp.coinshares.com/insights/research-data/quantum-vulnerability-in-bitcoin-a-manageable-risk/">CoinShares</a>
-              counts about 1.6M BTC in pay-to-public-key outputs, and only about 10,200 BTC in outputs large enough to move the market. Both are outside estimates.
-            </dd>
-          </div>
-        </dl>
+      <section id="report" class="report" hidden aria-label="Quantum exposure audit">
+        <div id="w-report" class="rv"></div>
       </section>
 
       <details class="adv">
