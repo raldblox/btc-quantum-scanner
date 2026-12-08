@@ -4,6 +4,32 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-08
+
+### Added
+
+- Report section "How an attack would work": the chain from private key to coins, and the four steps an attacker would take.
+- Step 1 finds the wallet's largest exposed public key on chain (P2PK output, Taproot key, or the spending input), links the transaction, and checks in the browser that the point lies on secp256k1.
+- Step 2 shows the classical and quantum cost with sources: SEC 2, van Oorschot and Wiener, Shor, Roetteler et al., Litinski, and Google Quantum AI (2026).
+- Shor's algorithm run in the browser on y² = x³ + 7 over p = 79 (67 points): an exact statevector simulation that recovers the private key, with a plot of every possible measurement and a table of what changes at 256 bits.
+- Tests for the toy curve and for key recovery.
+
+### Changed
+
+- Full report opens as a full-screen cover: the wallet's name, a verdict stamp (Exposed, Partly exposed, Hidden or No coins), the exposed amount and a record row (reference, scope, addresses, date, data source). No buttons or form in the way.
+- The report's controls are three icons in the bottom right corner: back to the map, share the result, save as PDF. Sharing sends the verdict in words and the reference, never the wallet.
+- While the report is on screen the nav fades out, leaving a corner mark with the scanner's name, address and the report reference, so screenshots carry their source.
+- The cover keeps one layout from the first frame: placeholders fill the stamp, figure and record while the scan runs, and the result only changes their text. Nothing jumps or replays an animation; the corner mark, icons and nav fade without moving.
+- Arrange by is one quiet bar with a thumb that slides to the chosen option.
+- The PDF reads as an audit: a cover page with contents, numbered findings (F-01…) with counts per severity, full addresses, a Method and limits section, and the reference and page numbers on every page.
+- Each report has a reference such as QEA-979242-3B7899: the block height and a hash of the input, never the input itself.
+- The question whether an xpub has been shared moved into the plan, where answering re-plans without scanning again.
+- Section headings in the report lost their small labels.
+
+### Removed
+
+- The "Satoshi's coins" section and its nav link, and the nav's "Wallet report" link.
+
 ## [0.8.0] - 2026-12-08
 
 ### Added
