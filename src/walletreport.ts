@@ -4,8 +4,8 @@ import { btc, buildPlan, groupFee, MAX_TX_VB, moveCost, txCount, type Finding, t
 import { scanWallet, GAP, type ScanResult } from './walletscan';
 import { parseWalletInput, SCRIPT_LABEL, type WalletInput } from './xpub';
 import { thumb } from './seg';
-import { runShor, show as showPt, type ShorRun } from './shor';
-import { classicalYears, findKey, N, roettelerQubits, sci, SEC2, SOURCES, timeForward, type KeyEvidence } from './attack';
+import { loadTex, reveal, roll } from './fx';
+import { mapRail, story } from './story';
 
 declare const __VERSION__: string;
 
@@ -100,6 +100,7 @@ function seal(id?: string): HTMLElement {
 export function runWalletReport(text: string, name?: string): void {
   let wallet: WalletInput;
   const subject: Subject = { text: text.trim(), name };
+  void loadTex();
   view.hidden = false;
   try {
     wallet = parseWalletInput(subject.text);
@@ -240,11 +241,15 @@ const WHY: Record<Group['why'], { chip: string; text: string }> = {
 function render(): void {
   if (!last) return;
   const { scan, input: wallet, plan, shared, subject, id } = last;
+  // Coming from the scanning cover, the results fade in where the placeholders were.
+  const landing = Boolean(out.querySelector('.rv-cover .rv-big.is-pending')) && !calm();
+  const head = cover(subject, wallet, { scan, plan, id });
+  if (landing) head.classList.add('is-landing');
   out.replaceChildren(
-    cover(subject, wallet, { scan, plan, id }),
+    head,
     summary(plan),
     findings(plan.findings),
-    attack(plan, scan),
+    ...story(plan, scan),
     where(plan, wallet, shared),
     moves(plan),
     steps(plan, wallet),
@@ -253,6 +258,10 @@ function render(): void {
     addresses(scan),
     colophon(scan, id),
   );
+  // The map sits on the page itself: inside the report, the report's clip would cut it off past the last section.
+  document.querySelector('body > .rv-map')?.remove();
+  document.body.append(mapRail([...out.querySelectorAll<HTMLElement>(':scope > section.wp-sec, :scope > section.wp-sum')]));
+  reveal(...out.querySelectorAll(':scope > section, :scope > footer, .wp-find, .wp-card'));
   printFooter(id);
   setMark(id);
   dock.classList.add('is-ready');
@@ -284,7 +293,7 @@ function cover(
   stamp.append(el('span', 'rv-stamp-k', 'Verdict'), el('strong', '', v ? v.word : o.error ? 'None' : 'Reading'), el('span', 'rv-stamp-k', height));
   const fig = el('div', 'rv-fig');
   if (v && o.plan) {
-    fig.append(el('p', 'rv-big', btc(o.plan.totals.exposedSats)), el('p', 'rv-line', `exposed of ${btc(o.plan.totals.sats)}. ${v.line}`));
+    fig.append(roll(el('p', 'rv-big'), btc(o.plan.totals.exposedSats)), el('p', 'rv-line', `${o.plan.totals.sats > 0 && o.plan.totals.exposedSats === o.plan.totals.sats ? 'exposed: the whole balance' : `exposed of ${btc(o.plan.totals.sats)}`}. ${v.line}`));
   } else if (o.error) {
     fig.append(el('p', 'rv-big is-pending', 'Not scanned'), el('p', 'rv-line rv-error', o.error));
   } else {
@@ -317,7 +326,7 @@ function cover(
   if (o.plan) {
     // Contents, for the printed copy.
     const toc = el('ol', 'rv-toc');
-    for (const t of ['Summary', 'Findings', 'How an attack would work', 'Where the coins should go', 'Coins to move', 'Step by step', 'What to watch', 'Method and limits', 'Appendix: every used address']) toc.append(el('li', '', t));
+    for (const t of ['Summary', 'Findings', 'How a wallet is made', 'What the chain shows about yours', 'Running it backwards', 'Why yours is still safe for now', 'What’s missing', 'If that machine existed', 'Where the coins should go', 'Coins to move', 'Step by step', 'What to watch', 'Method and limits', 'Appendix: every used address']) toc.append(el('li', '', t));
     c.append(toc);
   }
   c.append(dl, seal(o.id));
@@ -391,7 +400,7 @@ function printFooter(id: string): void {
     style.id = 'rv-page';
     document.head.append(style);
   }
-  const box = 'font: 7.5pt "Fragment Mono", ui-monospace, monospace; color: #777; letter-spacing: 0.04em;';
+  const box = 'font: 7.5pt "JetBrains Mono", ui-monospace, monospace; color: #777; letter-spacing: 0.04em;';
   style.textContent = `@page { @bottom-left { content: "QUANTUM EXPOSURE AUDIT · ${id}"; ${box} } @bottom-right { content: "${SITE} · " counter(page) " / " counter(pages); ${box} } }
 @page :first { @bottom-left { content: none; } @bottom-right { content: none; } }`;
 }
@@ -419,7 +428,7 @@ function summary(plan: Plan): HTMLElement {
   const dl = el('dl', 'wp-stats');
   const stat = (k: string, v: string) => {
     const d = el('div');
-    d.append(el('dt', '', k), el('dd', '', v));
+    d.append(el('dt', '', k), roll(el('dd'), v));
     dl.append(d);
   };
   stat('Used addresses', String(t.used));
@@ -438,7 +447,7 @@ function findings(list: Finding[]): HTMLElement {
   const counts = el('dl', 'rv-sev');
   for (const level of ['high', 'medium', 'info'] as const) {
     const d = el('div', `is-${level}`);
-    d.append(el('dt', '', LEVEL[level]), el('dd', '', String(list.filter((f) => f.level === level).length)));
+    d.append(el('dt', '', LEVEL[level]), roll(el('dd'), String(list.filter((f) => f.level === level).length)));
     counts.append(d);
   }
   s.append(counts);
@@ -913,263 +922,3 @@ function exportBar(): HTMLElement {
 
 // The appendix prints in full, even when it is folded on screen.
 addEventListener('beforeprint', () => document.querySelectorAll<HTMLDetailsElement>('details.rp-more').forEach((d) => (d.open = true)));
-
-/* ---------------------------------------------------------------- the attack, step by step */
-
-/**
- * How an attack on this wallet would go: the chain from private key to coins, which link is already broken,
- * and the four steps an attacker would take, with this wallet's own numbers and the arithmetic behind each.
- */
-function attack(plan: Plan, scan: ScanResult): HTMLElement {
-  const s = section('How an attack would work');
-  const exposed = plan.exposed.length > 0;
-  s.append(
-    el(
-      'p',
-      'wp-intro',
-      'Bitcoin locks coins to a public key. Whoever holds the matching private key can spend them, and the network has no way to tell that person from the owner. These are the steps an attacker would take against this wallet, with the arithmetic behind each one.',
-    ),
-  );
-
-  // The chain: private key → public key → address → coins.
-  const chain = el('div', `rv-chain ${exposed ? 'is-exposed' : 'is-hidden'}`);
-  const node = (cls: string, name: string, formula: string, state: string) => {
-    const d = el('div', `rv-node ${cls}`);
-    d.append(el('p', 'rv-node-name', name), el('p', 'rv-node-f', formula), el('p', 'rv-node-s', state));
-    return d;
-  };
-  chain.append(
-    node('is-k', 'Private key', 'k, a 256-bit number', 'Known only to the owner'),
-    node('is-p', 'Public key', 'P = k · G', exposed ? 'On chain, readable by anyone' : 'Not on chain yet'),
-    node('is-a', 'Address', 'HASH160(P)', exposed ? 'Already bypassed' : 'All anyone can see'),
-    node('is-c', 'Coins', btc(plan.totals.sats), exposed ? `${btc(plan.totals.exposedSats)} behind a visible key` : 'Behind a hash'),
-  );
-  const fwd = el('p', 'rv-chain-fwd', 'Each arrow forward takes a computer milliseconds. The attack runs them backwards.');
-  const back = el('div', 'rv-chain-back');
-  back.append(
-    Object.assign(el('p', `rv-arc is-shor${exposed ? ' is-live' : ''}`), {
-      textContent: exposed ? 'P → k: Shor’s algorithm. The only step left.' : 'P → k: Shor’s algorithm, once P is known.',
-    }),
-    Object.assign(el('p', `rv-arc is-hash${exposed ? '' : ' is-live'}`), {
-      textContent: exposed ? 'Address → P: not needed, P is public.' : 'Address → P: reverse a hash. Out of reach.',
-    }),
-  );
-  s.append(chain, back, fwd);
-
-  // The four steps.
-  const ol = el('ol', 'rv-steps');
-  const step = (title: string, ...body: Node[]) => {
-    const li = el('li');
-    li.append(el('h3', '', title), ...body);
-    ol.append(li);
-    return li;
-  };
-  const p = (text: string) => el('p', '', text);
-  const cite = (src: { label: string; url: string }) => link(src.url, src.label);
-
-  // 1. Find the key.
-  const top = plan.exposed[0];
-  const proof = el('div', 'rv-proof');
-  if (top) {
-    proof.append(el('p', 'rv-proof-wait', 'Looking up the key on chain…'));
-    const scanned = scan.addresses.find((a) => a.address === top.address);
-    void findKey(scan.endpoint, { address: top.address, type: top.type, scripthash: scanned?.scripthash })
-      .then((k) => proof.replaceChildren(...(k ? keyProof(k, top) : [p('The key could not be read from this server’s transaction list. It is still on chain: open the address in a block explorer and look at the input of its first spend.')])))
-      .catch(() => proof.replaceChildren(p('The server did not answer in time. The key is still on chain; open the address in a block explorer.')));
-    step('Find the public key', p(`Nothing to break into: the key is public. For the largest exposed address here, ${short(top.address)}, this is where it sits.`), proof);
-  } else {
-    step(
-      'Find the public key',
-      p('There is none to find. Every coin here sits at an address that has never spent, so only HASH160(P) is on chain: a 160-bit hash of the key.'),
-      math([
-        ['Reverse the hash, classically', '2¹⁶⁰ tries, about 1.5 × 10⁴⁸'],
-        ['Reverse it with Grover’s algorithm', '2⁸⁰ steps, about 1.2 × 10²⁴, one after another'],
-      ], [cite(SOURCES.grover)]),
-      p('Grover’s algorithm only takes a square root, and its steps cannot be split across many machines without losing most of the gain. That is why a hash keeps a key safe even from a quantum computer. The weak moment is a spend: see step 4.'),
-    );
-  }
-
-  // 2. Solve for k.
-  const ms = timeForward();
-  const c = classicalYears();
-  step(
-    'Solve for the private key',
-    p(`Going forward is easy: this browser just turned a random private key into its public key in ${ms < 1 ? ms.toFixed(2) : ms.toFixed(1)} ms. Going back means finding k from P, the elliptic-curve discrete logarithm problem.`),
-    math(
-      [
-        ['Possible private keys, n', `${sci(Number(N), 4)} (exact value in SEC 2)`],
-        ['Best classical attack, Pollard’s rho', `√(πn/4) ≈ ${sci(c.ops)} steps`],
-        ['At 10¹⁸ steps a second', `${sci(c.years)} years, ${Math.round(c.universes).toLocaleString('en-US')} times the age of the universe`],
-        ['Shor’s algorithm, logical qubits', `9n + 2⌈log₂n⌉ + 10 = ${roettelerQubits().toLocaleString('en-US')} for n = 256 bits`],
-        ['Later estimate, gates', 'about 50 million Toffoli gates'],
-        ['Latest estimate, machine size', 'under 1,200 logical qubits, under 500,000 physical qubits, minutes of run time'],
-      ],
-      [link(SEC2, 'SEC 2'), cite(SOURCES.vow), cite(SOURCES.shor), cite(SOURCES.roetteler), cite(SOURCES.litinski), cite(SOURCES.google)],
-    ),
-    p('No quantum computer of that size exists, and none has run Shor’s algorithm on a key of useful size. This step is the only barrier left, and the estimates for it have been falling.'),
-    shorDemo(),
-  );
-
-  // 3. Sign.
-  const sweep = moveCost(plan.exposed.length ? plan.exposed : [...plan.hidden], plan.fees.normal).combined;
-  const coins = (plan.exposed.length ? plan.exposed : plan.hidden).reduce((a, g) => a + g.coins, 0);
-  const value = plan.exposed.length ? plan.totals.exposedSats : plan.totals.hiddenSats;
-  step(
-    'Sign one transaction',
-    p(
-      value
-        ? `With k, the attacker signs a single transaction taking ${coins.toLocaleString('en-US')} ${coins === 1 ? 'coin' : 'coins'} worth ${btc(value)}: about ${sweep.vb.toLocaleString('en-US')} vB, or ${sats(sweep.sats)} at today’s ${plan.fees.normal} sat/vB.${sweep.vb > MAX_TX_VB ? ' That is over the 100,000 vB relay limit, so it would take a few transactions.' : ''}`
-        : 'With k, the attacker would sign a transaction like any wallet does. This wallet holds nothing right now, so there is nothing to take.',
-    ),
-    p('The signature is valid because it is made with the real key. Nothing in it marks it as stolen.'),
-  );
-
-  // 4. Get it mined.
-  step(
-    'Get it into a block',
-    p('A block comes about every 10 minutes on average. Once the transaction is in one, the coins have moved, and Bitcoin has no way to reverse it.'),
-    p(
-      exposed
-        ? 'For coins already behind a visible key, the attacker has no deadline: the key will be there whenever a machine is ready. Moving them to an address that has never spent hides the key again.'
-        : 'For hidden coins the only opening is a spend: the key shows while the transaction waits for a block, about 10 minutes on average. An attacker able to break a key in minutes could race it with a higher fee. Spending in one go, with a fee that confirms quickly, keeps that window short.',
-    ),
-  );
-  s.append(ol);
-  return s;
-}
-
-/** The key, where it was found, and the check that it is a point on Bitcoin's curve. */
-function keyProof(k: KeyEvidence, g: Group): Node[] {
-  const out: Node[] = [];
-  const where = el('p', 'rv-proof-where', k.where);
-  if (k.txid) {
-    where.append(' ', link(`https://mempool.space/tx/${k.txid}`, 'See the transaction'), '.');
-  }
-  out.push(where);
-  out.push(el('code', 'rv-proof-key', k.hex));
-  if (k.time) {
-    const years = (Date.now() / 1000 - k.time) / (365.25 * 24 * 3600);
-    out.push(el('p', 'rv-proof-age', `Public since block ${k.height?.toLocaleString('en-US')}, ${new Date(k.time * 1000).toLocaleDateString(undefined, { dateStyle: 'medium' })}: ${years >= 1 ? `${Math.floor(years)} ${Math.floor(years) === 1 ? 'year' : 'years'}` : 'under a year'} in plain view.`));
-  } else if (g.type === 'p2tr') {
-    out.push(el('p', 'rv-proof-age', 'Public since the first coin was sent to this address.'));
-  }
-  const cut = (v: bigint) => {
-    const h = v.toString(16).padStart(64, '0');
-    return `0x${h.slice(0, 8)}…${h.slice(-8)}`;
-  };
-  out.push(
-    math(
-      [
-        ['x', cut(k.x)],
-        ['y', cut(k.y)],
-        ['y² − x³ − 7 mod p', k.residue === 0n ? '0, so P lies on secp256k1' : `${k.residue.toString(16)}: not on the curve`],
-      ],
-      [link(SEC2, 'SEC 2: p and the curve y² = x³ + 7')],
-      'Checked in this browser',
-    ),
-  );
-  return out;
-}
-
-/** A small table of figures, with the sources they come from. */
-function math(rows: [string, string][], sources: Node[], caption?: string): HTMLElement {
-  const box = el('div', 'rv-math');
-  if (caption) box.append(el('p', 'rv-math-cap', caption));
-  const dl = el('dl');
-  for (const [k, v] of rows) {
-    const d = el('div');
-    d.append(el('dt', '', k), el('dd', '', v));
-    dl.append(d);
-  }
-  box.append(dl);
-  if (sources.length) {
-    const src = el('p', 'rv-math-src', 'Sources: ');
-    sources.forEach((n, i) => src.append(...(i ? [', ', n] : [n])));
-    box.append(src);
-  }
-  return box;
-}
-
-/**
- * Shor's algorithm, run in this browser on a toy copy of Bitcoin's curve. The figure is the measurement:
- * every outcome the algorithm can give lies on the line v = k·u, so one outcome reveals k.
- */
-function shorDemo(): HTMLElement {
-  const box = el('figure', 'rv-shor');
-  const draw = () => box.replaceChildren(...shorView(runShor(), draw));
-  draw();
-  return box;
-}
-
-function shorView(run: ShorRun, again: () => void): Node[] {
-  const head = el('div', 'rv-shor-head');
-  head.append(el('h4', '', 'Run it: Shor’s algorithm on a small copy of Bitcoin’s curve'));
-  const re = button('', 'rv-icon', again);
-  re.setAttribute('aria-label', 'Run again with a new key');
-  re.title = 'Run again with a new key';
-  re.innerHTML =
-    '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.76-4.24M16 3.5V7h-3.5"/></svg>';
-  head.append(re);
-
-  // The measurement grid: r × r outcomes (u, v). Dots where the probability is not zero; the measured one ringed.
-  const r = run.r;
-  const cell = 6;
-  const size = r * cell;
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', `-34 -8 ${size + 42} ${size + 44}`);
-  svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', `All ${r} possible outcomes lie on the line v = ${run.recovered}·u mod ${r}. The measured outcome was (${run.measured[0]}, ${run.measured[1]}).`);
-  const mk = (tag: string, attrs: Record<string, string | number>, text?: string) => {
-    const n = document.createElementNS(ns, tag);
-    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
-    if (text) n.textContent = text;
-    svg.append(n);
-    return n;
-  };
-  mk('rect', { class: 'frame', x: 0, y: 0, width: size, height: size });
-  for (const [u, v] of run.support) mk('circle', { class: 'dot', cx: u * cell + cell / 2, cy: size - (v * cell + cell / 2), r: 1.9 });
-  const [mu, mv] = run.measured;
-  mk('circle', { class: 'hit', cx: mu * cell + cell / 2, cy: size - (mv * cell + cell / 2), r: 6 });
-  mk('text', { class: 'ax', x: size / 2, y: size + 26, 'text-anchor': 'middle' }, 'u, first register');
-  mk('text', { class: 'ax', x: -16, y: size / 2, 'text-anchor': 'middle', transform: `rotate(-90 -16 ${size / 2})` }, 'v, second register');
-
-  const cap = el('figcaption');
-  cap.append(
-    math(
-      [
-        ['Curve', `y² = x³ + 7 over p = ${run.p}, the same equation as Bitcoin’s`],
-        ['Points on it, r', `${r}, a prime, so G = ${showPt(run.G)} reaches every point`],
-        ['Public key, P = kG', `${showPt(run.P)}, with k thrown away`],
-        ['Oracle register measured', `${showPt(run.collapsed)}, leaving ${r} pairs (a, b) on one line`],
-        ['Fourier transform, then measure (u, v)', `(${mu}, ${mv})${run.tries > 1 ? `, after ${run.tries} runs` : ''}`],
-        ['k = v · u⁻¹ mod r', `${run.recovered}`],
-        ['Check k·G = P', run.ok ? 'Holds: the private key is recovered' : 'Fails'],
-      ],
-      [],
-      `Simulated in this browser in ${Math.max(1, Math.round(run.ms))} ms`,
-    ),
-    math(
-      [
-        ['Size of the key space', `${r} here; ${sci(Number(N), 4)} for Bitcoin`],
-        ['Exponent register qubits', `${run.exponentQubits} here; 512 for Bitcoin`],
-        ['Logical qubits, whole circuit', `${run.circuitQubits} here; ${roettelerQubits().toLocaleString('en-US')} for Bitcoin`],
-        ['Simulated amplitudes', `${run.amplitudes.toLocaleString('en-US')} here; a 256-bit key is far past any classical simulation`],
-      ],
-      [cite2(SOURCES.shor), cite2(SOURCES.roetteler)],
-      'Only the size changes',
-    ),
-    el(
-      'p',
-      'hint',
-      'The dots are every outcome the quantum computer can return; they all lie on the line v = k·u (mod r), so a single measurement gives the key. The steps are the ones a real attack on Bitcoin would run. What is missing is a machine with enough error-corrected qubits to run them at 256 bits.',
-    ),
-  );
-  const body = el('div', 'rv-shor-body');
-  const plot = el('div', 'rv-shor-plot');
-  plot.append(svg);
-  body.append(plot, cap);
-  return [head, body];
-}
-
-const cite2 = (src: { label: string; url: string }) => link(src.url, src.label);

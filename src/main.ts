@@ -5,6 +5,7 @@ import { assess, assessKey, formatBtc, FRESH, type Assessment, type KeyPart, typ
 import { createMap, normalize, RINGS, ringOf, type Arrangement } from './map';
 import { runWalletReport } from './walletreport';
 import { thumb } from './seg';
+import { roll } from './fx';
 import { TYPES, typeOf } from './rings';
 import { PRESETS } from './presets';
 import { keyTargets, parsePublicKey, type PublicKey } from './pubkey';
@@ -300,7 +301,7 @@ function fillDetail(id: string): void {
   $('d-verdict').replaceChildren(pill);
   const fig = $('d-figure');
   fig.dataset.status = status;
-  fig.replaceChildren(...(result ? [formatBtc(result.balanceSats), ' ', el('span', 'unit', 'BTC')] : []));
+  fig.replaceChildren(...(result ? [roll(el('span', ''), formatBtc(result.balanceSats), { quick: true }), ' ', el('span', 'unit', 'BTC')] : []));
   fig.hidden = !result;
   $('d-reason').textContent = result ? firstSentence(result.reason) : (w.row?.error ?? 'Looking this address up on chain.');
   const ex = $<HTMLAnchorElement>('d-explorer');

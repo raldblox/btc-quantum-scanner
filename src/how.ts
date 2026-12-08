@@ -1,6 +1,7 @@
 import './style.css';
 import { migrates, STATS } from './map';
 import { RICH, RICH_DATE, RICH_SOURCE } from './rich';
+import { roll } from './fx';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -47,11 +48,13 @@ function link(href: string, text: string): HTMLAnchorElement {
   sim.append(label, range, el('p', 'hint', 'Coins whose keys are lost, such as the early P2PK coins attributed to Satoshi, cannot move at any share.'));
   stat.append(big, bar, cap, sim);
 
+  const num = el('span', '');
+  big.replaceChildren(num, ' ', el('span', 'unit', 'BTC'));
   let anim = 0;
   const set = (share: number) => {
     const exposed = exposedList.reduce((a, r) => a + (migrates(r.address, share) ? 0 : r.sats), 0) / 1e8;
     const pct = total ? exposed / total : 0;
-    big.replaceChildren(btc(exposed), ' ', el('span', 'unit', 'BTC'));
+    roll(num, btc(exposed), { quick: true });
     fill.style.width = `${pct * 100}%`;
     cap.replaceChildren(
       `sit behind a public key that is already on chain: ${Math.floor(pct * 100)}% of the ${btc(total)} BTC held by the `,

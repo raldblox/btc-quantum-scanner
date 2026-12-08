@@ -108,6 +108,7 @@ export const SOURCES = {
   shor: { label: 'Shor, 1995', url: 'https://arxiv.org/abs/quant-ph/9508027' },
   grover: { label: 'Grover, 1996', url: 'https://arxiv.org/abs/quant-ph/9605043' },
   vow: { label: 'van Oorschot and Wiener, 1999', url: 'https://doi.org/10.1007/PL00003816' },
+  ibm: { label: 'IBM and University of Chicago, 2026', url: 'https://newsroom.ibm.com/2026-07-30-ibm-and-the-university-of-chicago-demonstrate-quantum-advantage,-establishing-trusted-quantum-computation-on-logical-circuits' },
 };
 
 /** Writes a large number as m × 10^e, for the page. */

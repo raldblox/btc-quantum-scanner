@@ -92,9 +92,9 @@ export function migrates(id: string, share: number): boolean {
 }
 
 const COLORS: Record<string, string> = {
-  exposed: '#ff6b5e',
-  hidden: 'rgba(255,255,255,0.92)',
-  spent: 'rgba(255,107,94,0.6)',
+  exposed: '#ff2e63',
+  hidden: 'rgba(150,240,255,0.95)',
+  spent: 'rgba(255,46,99,0.6)',
   unused: 'rgba(255,255,255,0.55)',
   unknown: 'rgba(255,255,255,0.55)',
   error: 'rgba(255,255,255,0.55)',
@@ -432,7 +432,7 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
         ctx.arc(bx, by, r, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = 'rgba(255,255,255,0.95)';
-        ctx.font = `600 ${Math.round(r * 1.15)}px Outfit, system-ui, sans-serif`;
+        ctx.font = `600 ${Math.round(r * 1.15)}px Barlow, system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('₿', bx, by + r * 0.05);
@@ -521,7 +521,7 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
       const col = COLORS[n.state] ?? COLORS.idle!;
       if (n.rich && n.lift < 0.05) {
         // A large address at rest: a plain dot, sized by balance.
-        ctx.fillStyle = n.state === 'exposed' || n.state === 'spent' ? '#ff6b5e' : '#ffffff';
+        ctx.fillStyle = n.state === 'exposed' || n.state === 'spent' ? '#ff2e63' : '#ffffff';
         ctx.globalAlpha = Math.min(1, 0.55 + 6 / n.depth);
         ctx.beginPath();
         ctx.arc(n.sx, n.sy, n.rad, 0, Math.PI * 2);
@@ -532,7 +532,7 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
       ctx.globalAlpha = n.state === 'queued' ? 0.6 : 1;
       ctx.lineWidth = 1.2;
       ctx.strokeStyle = col;
-      ctx.fillStyle = 'rgba(12,13,15,0.85)';
+      ctx.fillStyle = 'rgba(5,7,12,0.85)';
       ctx.beginPath();
       ctx.arc(n.sx, n.sy, n.rad, 0, Math.PI * 2);
       ctx.fill();
@@ -576,11 +576,11 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
     const state = n.state === 'idle' ? (lastPointer === 'touch' ? 'Tap again to open' : 'Click to open') : [STATE_TEXT[n.state], n.balance].filter(Boolean).join(' · ');
     ctx.save();
     ctx.globalAlpha = Math.min(1, n.lift * 1.5);
-    ctx.shadowColor = 'rgba(12,13,15,0.95)';
+    ctx.shadowColor = 'rgba(5,7,12,0.95)';
     ctx.shadowBlur = 8;
-    ctx.font = '500 15px Outfit, system-ui, sans-serif';
+    ctx.font = '500 15px Barlow, system-ui, sans-serif';
     const titleW = ctx.measureText(n.title).width;
-    ctx.font = '10px "Fragment Mono", ui-monospace, monospace';
+    ctx.font = '10px "JetBrains Mono", ui-monospace, monospace';
     const tagW = ctx.measureText(tag).width;
     const width = Math.max(titleW, tagW);
     const right = n.sx + n.rad + 14 + width < w - 12;
@@ -588,13 +588,13 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
     const y = n.sy - 6;
     ctx.fillStyle = 'rgba(255,255,255,0.62)';
     ctx.fillText(tag, x, y - 14);
-    ctx.font = '500 15px Outfit, system-ui, sans-serif';
+    ctx.font = '500 15px Barlow, system-ui, sans-serif';
     (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '0px';
     ctx.fillStyle = 'rgba(255,255,255,0.95)';
     ctx.fillText(n.title, x, y + 4);
-    ctx.font = '10px "Fragment Mono", ui-monospace, monospace';
+    ctx.font = '10px "JetBrains Mono", ui-monospace, monospace';
     (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '1px';
-    ctx.fillStyle = n.state === 'exposed' || n.state === 'spent' ? '#ff8c80' : 'rgba(255,255,255,0.62)';
+    ctx.fillStyle = n.state === 'exposed' || n.state === 'spent' ? '#ff6b8f' : 'rgba(255,255,255,0.62)';
     ctx.fillText(state.toUpperCase(), x, y + 22);
     ctx.restore();
   }
@@ -602,7 +602,7 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
   /** Each sector's name and figures, on the ground just past the outer ring. */
   function sectorLabels(project: (x: number, y: number, z: number) => [number, number, number]): void {
     ctx.save();
-    ctx.shadowColor = 'rgba(12,13,15,0.95)';
+    ctx.shadowColor = 'rgba(5,7,12,0.95)';
     ctx.shadowBlur = 8;
     const R = RINGS[2]!.r + 0.9;
     const taken: [number, number, number, number][] = [];
@@ -619,9 +619,9 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
       const pct = s.sats ? `${Math.round((s.exposed / s.sats) * 100)}%` : '';
       const btc = s.sats ? `${compact(s.sats / 1e8)} BTC` : '';
       const lines = [
-        { text: s.label, font: `500 ${small ? 12 : 14}px Outfit, system-ui, sans-serif`, color: 'rgba(255,255,255,0.95)' },
-        { text: small ? [s.count.toLocaleString('en-US'), pct && `${pct} exposed`].filter(Boolean).join(' · ') : [`${s.count.toLocaleString('en-US')} ${s.count === 1 ? 'address' : 'addresses'}`, btc].filter(Boolean).join(' · '), font: '10px "Fragment Mono", ui-monospace, monospace', color: small && pct ? '#ff8c80' : 'rgba(255,255,255,0.62)' },
-        ...(s.sats && !small ? [{ text: `${pct} key exposed`, font: '10px "Fragment Mono", ui-monospace, monospace', color: '#ff8c80' }] : []),
+        { text: s.label, font: `500 ${small ? 12 : 14}px Barlow, system-ui, sans-serif`, color: 'rgba(255,255,255,0.95)' },
+        { text: small ? [s.count.toLocaleString('en-US'), pct && `${pct} exposed`].filter(Boolean).join(' · ') : [`${s.count.toLocaleString('en-US')} ${s.count === 1 ? 'address' : 'addresses'}`, btc].filter(Boolean).join(' · '), font: '10px "JetBrains Mono", ui-monospace, monospace', color: small && pct ? '#ff6b8f' : 'rgba(255,255,255,0.62)' },
+        ...(s.sats && !small ? [{ text: `${pct} key exposed`, font: '10px "JetBrains Mono", ui-monospace, monospace', color: '#ff6b8f' }] : []),
       ];
       // Kept on screen: a side label that would run off the edge slides back in.
       const bw = Math.max(...lines.map((l) => ((ctx.font = l.font), ctx.measureText(l.text).width + 4)));

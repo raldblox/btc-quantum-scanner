@@ -316,7 +316,7 @@ export function buildPlan(scan: ScanResult, input: WalletInput, shared: XpubShar
     f.push({
       level: 'info',
       title: 'Empty addresses with public keys',
-      figure: `${totals.exposedEmpty}`,
+      figure: `${totals.exposedEmpty} ${totals.exposedEmpty === 1 ? 'address' : 'addresses'}`,
       detail: 'These hold nothing now, so nothing is at risk, but their keys are public. Never receive to them again: anything sent there would be exposed from the start. Some wallets let you freeze or hide used addresses.',
     });
   }
