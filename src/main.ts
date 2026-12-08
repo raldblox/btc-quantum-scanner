@@ -1,16 +1,23 @@
 import './style.css';
 import { AddressError, parseAddress, TYPE_LABELS, type ParsedAddress } from './address';
 import { DEFAULT_ENDPOINT, fetchAddressInfo, fetchScripthashInfo, LookupError } from './esplora';
-import { assess, assessKey, formatBtc, FRESH, type Assessment, type KeyPart } from './exposure';
-import { createMap, migrates, normalize, RINGS, ringOf, STATS } from './map';
-import { renderReport, STATUS_LABEL } from './report';
+import { assess, assessKey, formatBtc, FRESH, type Assessment, type KeyPart, type Status } from './exposure';
+import { createMap, normalize, RINGS, ringOf, type Arrangement } from './map';
+import { runWalletReport } from './walletreport';
 import { TYPES, typeOf } from './rings';
 import { PRESETS } from './presets';
 import { keyTargets, parsePublicKey, type PublicKey } from './pubkey';
-import { RICH, RICH_BY_ADDRESS, RICH_DATE, RICH_SOURCE, richName, richNote } from './rich';
+import { RICH_BY_ADDRESS, richName, richNote } from './rich';
 import { GROUPS, WALLETS } from './wallets';
 
 const MAX_ENTRIES = 50;
+const STATUS_LABEL: Record<Status, string> = {
+  exposed: 'Key exposed',
+  hidden: 'Key hidden',
+  spent: 'Key exposed, empty',
+  unused: 'Unused',
+  unknown: 'Unknown',
+};
 const STORE_KEY = 'qscan.endpoint';
 const EXPLORER = 'https://blockstream.info/address/';
 
@@ -27,7 +34,6 @@ type Row = {
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const endpoint = $<HTMLInputElement>('endpoint');
-const toolMsg = $<HTMLSpanElement>('tool-msg');
 
 /** Friendly names for known wallets, so famous keys read as names in the results. */
 const names = new Map([...WALLETS.map((w) => [w.input, w.name] as const), ...PRESETS.flatMap((p) => p.entries.map((e) => [e.input, e.name] as const))]);
@@ -38,7 +44,6 @@ let rows: Row[] = [];
 let controller: AbortController | undefined;
 /** The wallet open in the panel, and whether a running check should keep flying the camera to each entry. */
 let openId: string | null = null;
-let reportId: string | null = null;
 let follow = true;
 
 endpoint.value = readStore() ?? DEFAULT_ENDPOINT;
@@ -62,8 +67,11 @@ $('d-close').addEventListener('click', () => {
   close();
   q.focus({ preventScroll: true });
 });
+// Full report: runs the full wallet report under the map for the open wallet.
 $('d-report').addEventListener('click', () => {
-  $('report').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
+  if (!openId) return;
+  const w = about(openId);
+  runWalletReport(inputOf(openId), w.name);
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && openId) close();
@@ -81,6 +89,12 @@ q.addEventListener('input', () => {
 search.addEventListener('submit', (e) => {
   e.preventDefault();
   const value = q.value.trim();
+  // An xpub or descriptor belongs to the full wallet report under the map.
+  if (!secretWarning(value) && (/^[xyzYZ]pub[1-9A-HJ-NP-Za-km-z]{100,}/.test(value) || /^(pkh|wpkh|sh|wsh|tr)\(/.test(value))) {
+    q.value = '';
+    runWalletReport(value);
+    return;
+  }
   const problem = !value ? 'Paste an address or public key first.' : secretWarning(value) ?? (ringOf(value) === null ? "That isn't a Bitcoin address or public key. Check for a missing or extra character." : null);
   if (problem) {
     searchMsg.textContent = problem;
@@ -102,83 +116,17 @@ $('try').replaceChildren(
   }),
 );
 
-$('share').addEventListener('click', () => {
-  if (!reportId) return;
-  const url = new URL(location.href);
-  url.search = new URLSearchParams({ q: inputOf(reportId) }).toString();
-  url.hash = '';
-  void copy(url.toString(), 'Link copied. It contains this address or key.');
-});
 
-// How it works: what the snapshot of the largest addresses found, and the BIP-360 simulation that
-// moves it. The map and this figure use the same order of who moves first (see migrates).
-(() => {
-  const exposedList = RICH.filter((r) => r.status === 'exposed');
-  const total = STATS.reduce((a, r) => a + r.total, 0);
-  const btc = (n: number) => Math.round(n).toLocaleString('en-US');
-  const stat = $('stat');
-  const big = el('p', 'stat-figure');
-  const bar = el('div', 'stat-bar');
-  bar.setAttribute('aria-hidden', 'true');
-  const fill = el('i', '');
-  bar.append(fill);
-  const cap = el('figcaption', '');
-  const sim = el('div', 'stat-sim');
-  const label = el('label', '');
-  label.htmlFor = 'share';
-  const range = el('input', '');
-  range.type = 'range';
-  range.id = 'share';
-  range.min = '0';
-  range.max = '100';
-  range.step = '5';
-  range.value = '0';
-  const out = el('output', '');
-  out.htmlFor.add('share');
-  label.append('Simulate BIP-360: holders who move to P2MR ', out);
-  sim.append(label, range, el('p', 'hint', 'Coins whose keys are lost, such as the early P2PK coins attributed to Satoshi, cannot move at any share.'));
-  stat.append(big, bar, cap, sim);
 
-  const toggle = $('sim');
-  const msg = $('sim-msg');
-  let anim = 0;
-  const set = (share: number) => {
-    const exposed = exposedList.reduce((a, r) => a + (migrates(r.address, share) ? 0 : r.sats), 0) / 1e8;
-    const pct = total ? exposed / total : 0;
-    big.replaceChildren(btc(exposed), ' ', el('span', 'unit', 'BTC'));
-    fill.style.width = `${pct * 100}%`;
-    cap.replaceChildren(
-      `sit behind a public key that is already on chain: ${Math.floor(pct * 100)}% of the ${btc(total)} BTC held by the `,
-      link(RICH_SOURCE.url, `${RICH.length.toLocaleString('en-US')} largest addresses`),
-      share > 0 ? ` on ${RICH_DATE}, if ${Math.round(share * 100)}% of their holders moved to fresh P2MR outputs.` : ` on ${RICH_DATE}. Every one was checked against the chain for this page.`,
-    );
-    range.value = String(Math.round(share * 100));
-    out.value = `${Math.round(share * 100)}%`;
-    stat.classList.toggle('is-sim', share > 0);
-    toggle.setAttribute('aria-pressed', String(share > 0));
-    toggle.textContent = share > 0 ? 'Back to today' : 'Simulate BIP-360';
-    msg.textContent = share > 0 ? 'Simulation: holders move to fresh P2MR outputs (BIP-360, a draft). Satoshi-era keys stay.' : '';
-    map.simulate(share);
-  };
-  range.addEventListener('input', () => {
-    cancelAnimationFrame(anim);
-    set(Number(range.value) / 100);
+
+
+// Arrange by: sorts the map's nodes into sectors.
+for (const b of document.querySelectorAll<HTMLButtonElement>('#arrange button')) {
+  b.addEventListener('click', () => {
+    for (const o of document.querySelectorAll('#arrange button')) o.setAttribute('aria-pressed', String(o === b));
+    map.arrange(b.dataset.by as Arrangement);
   });
-  toggle.addEventListener('click', () => {
-    cancelAnimationFrame(anim);
-    if (toggle.getAttribute('aria-pressed') === 'true') return set(0);
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return set(1);
-    // Holders move one after another over a few seconds, so the rings visibly empty.
-    const t0 = performance.now();
-    const step = (t: number) => {
-      const p = Math.min(1, (t - t0) / 3000);
-      set(p);
-      if (p < 1) anim = requestAnimationFrame(step);
-    };
-    anim = requestAnimationFrame(step);
-  });
-  set(0);
-})();
+}
 
 
 /** Checks entries one by one, flying to each. Results add up over the visit; a repeat is checked again. */
@@ -205,7 +153,6 @@ async function run(entries: string[]): Promise<void> {
   const ids = new Set(fresh.map(idOf));
   rows = [...rows.filter((r) => !ids.has(idOf(r))), ...fresh];
 
-  toolMsg.textContent = '';
   const todo = fresh.filter((r) => r.address || r.key);
   follow = true;
   map.prepare(todo.map((r) => ({ id: idOf(r), ring: ringOf(r.input) ?? 0, title: r.name ?? shorten(r.input), note: noteOf(r) })));
@@ -289,7 +236,6 @@ function render(): void {
     else if (r.error) map.update(idOf(r), { state: 'error', balance: undefined });
   }
   if (openId) fillDetail(openId);
-  if (reportId) fillReport(reportId);
 }
 
 /** Opens a wallet: the headline folds away, the panel slides in and the camera flies to the node. */
@@ -300,7 +246,6 @@ function open(id: string): Promise<void> {
   hero.classList.add('is-exploring');
   fillDetail(id);
   detail.hidden = false;
-  fillReport(id);
   return map.focus(id);
 }
 
@@ -362,40 +307,6 @@ function fillDetail(id: string): void {
   map.reframe();
 }
 
-/** The wallet report under the map. It follows the last wallet opened, and stays after the card closes. */
-function fillReport(id: string): void {
-  reportId = id;
-  const w = about(id);
-  let source: Node | undefined;
-  if (w.wallet) {
-    const p = el('p', '');
-    p.append(w.wallet.group === 'satoshi' ? '' : 'Label: ', w.wallet.source.url ? link(w.wallet.source.url, w.wallet.source.label) : w.wallet.source.label, '. Balance and verdict come from a live lookup.');
-    source = p;
-  } else if (w.rich) {
-    const p = el('p', '');
-    p.append('Listed in the ', link(RICH_SOURCE.url, RICH_SOURCE.label), '. Balance and verdict come from a live lookup.');
-    source = p;
-  }
-  if (w.row?.coveredBy) {
-    const p = el('p', '', `Its coins are counted once, under "${w.row.coveredBy}".`);
-    source = source ?? p;
-  }
-  renderReport($('report-body'), {
-    input: w.input,
-    name: w.name,
-    note: w.note,
-    tag: w.tag,
-    result: w.row?.result,
-    error: w.row?.error,
-    rich: w.rich,
-    richDate: RICH_DATE,
-    labelled: Boolean(w.wallet || w.rich),
-    explorer: EXPLORER,
-    source,
-  });
-  $('report').hidden = false;
-}
-
 function firstSentence(text: string): string {
   const m = /^.*?[.!?](?=\s|$)/.exec(text);
   return m ? m[0] : text;
@@ -424,29 +335,12 @@ function calm(): boolean {
   return matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-async function copy(text: string, ok: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-    toolMsg.textContent = ok;
-  } catch {
-    toolMsg.textContent = 'Your browser blocked copying. Select the text and copy it by hand.';
-  }
-}
-
 function shorten(hex: string): string {
   return `${hex.slice(0, 12)}…${hex.slice(-10)}`;
 }
 
 function pause(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
-}
-
-function link(href: string, text: string): HTMLAnchorElement {
-  const a = el('a', '', text);
-  a.href = href;
-  a.target = '_blank';
-  a.rel = 'noopener noreferrer';
-  return a;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string): HTMLElementTagNameMap[K] {
