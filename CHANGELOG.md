@@ -4,6 +4,34 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-08
+
+### Added
+
+- The report now teaches in order, using the scanned wallet throughout: how a wallet is made, what the chain shows about yours, running the attack backwards, why yours is still safe for now, what's missing, and what would happen if that machine existed.
+- How a wallet is made: private key, then public key, then address, side by side for an example key made in the browser (never stored) and for this wallet's own address and key. The example key switches between hex and decimal, since both are one number. Notes on seed phrases and why an xpub gives public keys only.
+- Running it backwards: a playground on five small copies of Bitcoin's curve (3 to 9 bits). Make a wallet the real way (k, then P = kG, then k is thrown away) or slide through every public key on the curve, ordered by x so the slider gives nothing away. Solving fills in the worked solution line by line, from superposition to Euclid's inverse and a double-and-add check, while the register grid follows. Pressing Solve scrolls to the solution and follows each new line until the reader scrolls; a step counter with a progress bar and a skip link stays pinned above the lines, and the register grid stays in view beside them. It ends with the private key, in decimal and hex, and for a made wallet the thrown-away k next to it. The public key is shown both as the point (x, y) and as a wallet writes it, 02 or 03 followed by x in hex, with a line explaining the prefix.
+- Why yours is still safe for now: a key-size slider from 3 to 256 bits with possible keys, Pollard's rho steps, years at 10¹⁸ steps a second, logical qubits and the memory to simulate the run.
+- Motion that explains: on the curve drawing a light runs from G to P one hop at a time, and along the attack, signature and block paths once they are live. In the playground, making a wallet walks G, 2G, 3G … across the field to P; solving replays the walk in amber as the check.
+- What's missing: one of the largest error-corrected runs reported so far (70 logical qubits, IBM and University of Chicago, July 2026) next to what one key needs (1,200 to 2,330), on one straight scale, with the gap named and the difference between raw and error-corrected qubits explained. Replaces the log-scale qubit chart.
+- What's missing opens with a quantum computer drawn with its case off, pulses running down the control lines to the chip, beside a grid of the chip's error-corrected qubits at the size one key needs: one row of 70 run so far, filling in up to 1,200 and 2,330. Both animate once when scrolled into view and hold still with reduced motion and in print.
+- A map down the left edge: one mark per section, filling as you scroll, passed sections stay lit, click to jump.
+- Figures roll into place like a mechanical counter; sections fade in as they scroll into view. Both stop for reduced motion and for print.
+- Equations are typeset with KaTeX, loaded only when a report opens.
+
+### Changed
+
+- When a scan finishes, the cover's results fade in where the placeholders were instead of switching at once.
+- New look across the site: a blue-black lab ground with a faint grid, bracketed instrument panels, square controls, cyan for hidden, magenta-red for exposed, amber for the attack. Chakra Petch for titles, Barlow for text, JetBrains Mono for numbers.
+- The attack illustration appears twice: beside the key found on chain, and beside the signing and block steps.
+- The new sections share one spacing system: the same panel padding, gaps and full-width panels, with section markers hanging in the margin so headings line up with the text.
+- The 70-qubit run is described as one of the largest reported, as IBM's release puts it. The key-size notes now follow Pollard's rho costs, and Taproot's address is described as the tweaked key.
+- The cover reads "exposed: the whole balance" when every coin is exposed, and finding counts carry their unit.
+
+### Removed
+
+- The classical speed slider and the "Only the size changes" table, replaced by the key-size slider.
+
 ## [0.8.1] - 2026-12-08
 
 ### Added
