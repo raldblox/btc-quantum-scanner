@@ -4,6 +4,30 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-08
+
+### Added
+
+- Full wallet report, on the home page under the map, laid out as an audit you can print or save as a PDF: a header with the wallet, block, date and data source, then findings, the plan and every address. Generate one after another without leaving the page. Paste an xpub, ypub or zpub, an output descriptor (pkh, wpkh, sh(wpkh), tr, wsh/sh multisig with multi or sortedmulti) or a list of up to 500 addresses. Addresses are derived in the browser; the xpub is never sent anywhere. Each chain is scanned until 20 unused addresses in a row, and a plain xpub is probed for the address types it was used with.
+- The report shows exposed and hidden coins, findings (coins left on spent addresses, Taproot outputs, pending spends, the xpub as a master key to every public key, addresses holding several deposits, multisig spends, coins too small to move economically, addresses too large for one transaction), where to move the coins (a new seed when the xpub may be known; native SegWit only), a setup suggestion sized to the balance, the coins to move in order with live fees, a step-by-step guide, and proposals to watch (BIP-360, BIP-361, SHRINCS, PQSB, QSB, Ruffing's Taproot paper, the post-quantum recovery discussion, Google's 2026 resource estimate), each with its source.
+- Export as JSON, the coins to move as CSV, or print to PDF. Files are made in the page.
+- Pasting an xpub or descriptor into the home search runs the full wallet report.
+- The map card's Full report button runs the full wallet report for that wallet.
+- How it works moved to its own page, how.html.
+- The wallet report takes public keys as well as addresses. A key is checked as a bare pay-to-public-key output and as each address it can have, so Satoshi-era keys get a full report.
+
+- "Arrange by" on the map: Exposure, Output type, Holder and Balance. The camera rises and the nodes fly into one sector per group across the near half of the plane, each still on its ring, so distance from the center keeps showing exposure. Each sector shows its address count, its BTC and the share behind a key on chain. Wallets not yet checked on the visit count with the snapshot's verdict.
+
+### Changed
+
+- The example buttons under the search sit on one line. On phones the line scrolls sideways.
+
+### Removed
+
+- The decorative dust around each ring. Every dot on the map is now a real address; each ring is a single hairline. About 1,200 fewer points are drawn each frame.
+- The map's "Simulate BIP-360" animation. The BIP-360 slider under "How the verdicts work" stays.
+- The single-address report and its "Copy link to this report" button. The full wallet report covers one address or key as well. Links with ?q= still run the check on the map.
+
 ## [0.7.5] - 2026-12-07
 
 ### Added

@@ -1,6 +1,6 @@
 {
   "name": "btc-quantum-scanner",
-  "version": "0.7.5",
+  "version": "0.8.0",
   "private": true,
   "description": "See how much of your bitcoin sits under a public key a quantum computer could attack.",
   "license": "MIT",
@@ -16,8 +16,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@noble/curves": "1.9.7",
     "@noble/hashes": "^1.5.0",
-    "@scure/base": "^1.1.9"
+    "@scure/base": "^1.1.9",
+    "@scure/bip32": "^1.7.0"
   },
   "devDependencies": {
     "typescript": "^5.6.3",
