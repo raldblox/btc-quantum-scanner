@@ -253,7 +253,7 @@ function keyProof(k: KeyEvidence, g: Group): Node[] {
 
 function backwards(plan: Plan, key: Promise<KeyEvidence | null>): HTMLElement {
   const s = section('Running it backwards', 'st-back');
-  const how = 'Here it is on a small copy of Bitcoin’s curve: the same equation over a small prime. Your browser simulates the quantum computer, exactly and step by step. It opens on Bitcoin’s own 256-bit curve, where it cannot run. Pick 3 to 9 bits, make a wallet, and ask for its private key: Shor’s algorithm gets it from the public key alone.';
+  const how = 'Here it is on a small copy of Bitcoin’s curve: the same equation over a small prime. Your browser simulates the quantum computer, exactly and step by step. Make a wallet and ask for its private key: Shor’s algorithm gets it from the public key alone. The 256-bit option is Bitcoin’s own curve, where it cannot run.';
   const t = plan.totals;
   const lead =
     t.exposedSats > 0

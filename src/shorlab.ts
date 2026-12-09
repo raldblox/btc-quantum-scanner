@@ -98,8 +98,8 @@ const LINES: Line[] = [
 const NS = 'http://www.w3.org/2000/svg';
 
 /**
- * In a report the lab opens on Bitcoin's own 256-bit curve, with the scanned public key when there is one.
- * Solving is switched off there; the toy sizes run the real steps.
+ * The lab opens on the 7-bit curve. Its 256-bit option is Bitcoin's own curve, with the scanned public key
+ * when there is one; solving is switched off there, and the toy sizes run the real steps.
  */
 export function shorLab(opts: { key?: Promise<KeyEvidence | null> } = {}): HTMLElement {
   let big = false;
@@ -734,8 +734,8 @@ export function shorLab(opts: { key?: Promise<KeyEvidence | null> } = {}): HTMLE
 
   let seen = false;
   pickCurve(2);
+  // The 7-bit curve is the default; the 256-bit option shows the scanned key when there is one.
   if (opts.key) {
-    pickBig();
     void opts.key.then((ev) => {
       yours = ev;
       if (ev && big) showBig(ev.x, ev.y, true);
