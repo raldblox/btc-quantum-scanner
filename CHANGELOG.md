@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-09
+
+### Added
+
+- A 256-bit option in the playground: Bitcoin's own curve. A report opens on it, with the scanned public key when the address has exposed one, or a freshly made 256-bit wallet when it has not. Solving is switched off at this size, with a note on why: the qubits it would need, the largest runs so far, and the memory a simulation would take.
+- The playground banner says it is for education only, and why it is there: to show how the attack works so holders can check their exposure and move coins in good time.
+
+### Changed
+
+- The wallet button names the key size it makes, such as "Make a 7-bit wallet", and is drawn as a secondary button next to Solve.
+- The step bar is one segment per step, with the step number and name above it.
+
 ## [0.9.8] - 2026-12-09
 
 ### Fixed
