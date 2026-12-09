@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.10.4] - 2026-12-09
+
+### Changed
+
+- The playground opens on the 7-bit curve again, ready to solve. The 256-bit option stays, with the scanned public key when there is one.
+
 ## [0.10.3] - 2026-12-09
 
 ### Fixed
