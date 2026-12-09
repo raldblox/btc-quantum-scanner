@@ -21,7 +21,7 @@ const ramp = (i: number, n: number): RGB => {
   return t < 0.5 ? mixRGB(CYAN, MAGENTA, t * 2) : mixRGB(MAGENTA, AMBER, (t - 0.5) * 2);
 };
 const fmt = (n: number) => n.toLocaleString('en-US');
-const LINE_MS = 1500;
+const LINE_MS = 1000;
 
 interface Line {
   /** Which picture of the registers goes with this line. */
@@ -475,7 +475,7 @@ export function shorLab(): HTMLElement {
     setStatus(LINES.length);
     if (following) result.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'nearest' });
     stopFollowing();
-    roll(kBig, `k = ${r.recovered}`);
+    roll(kBig, `k = ${r.recovered}`, { quick: true, now: true });
     kVal.replaceChildren(h('b', String(r.recovered)), h('span', ` = 0x${hex(r.recovered, curve.r)} in hex`));
     kRow.classList.remove('is-gone');
     walk(r.recovered, 'is-check');

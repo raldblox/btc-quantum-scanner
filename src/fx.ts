@@ -53,7 +53,8 @@ const odos = new Set<HTMLElement>();
  * Sets a figure that rolls into place when it comes into view. Digits turn; every other character stays put.
  * Call again with a new value to roll from the current one.
  */
-export function roll(target: HTMLElement, text: string, opts: { quick?: boolean } = {}): HTMLElement {
+/** `now` rolls at once instead of waiting until the figure scrolls into view: for figures the reader just asked for. */
+export function roll(target: HTMLElement, text: string, opts: { quick?: boolean; now?: boolean } = {}): HTMLElement {
   const prev = target.dataset.odo;
   target.dataset.odo = text;
   target.classList.add('odo');
@@ -94,6 +95,7 @@ export function roll(target: HTMLElement, text: string, opts: { quick?: boolean 
     (d.firstChild as HTMLElement).textContent = digits[k] ?? '0';
   });
   if (target.classList.contains('is-rolled') || calm() || printing.matches) settle(target);
+  else if (opts.now) requestAnimationFrame(() => requestAnimationFrame(() => settle(target)));
   else watch(target);
   return target;
 }
