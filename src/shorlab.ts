@@ -6,7 +6,8 @@
  */
 import { roll, tex } from './fx';
 import { add, doubleAndAdd, euclid, mul, points, solveShor, show, TOY_CURVES, type ShorRun } from './shor';
-import { roettelerQubits } from './attack';
+import { secp256k1 } from '@noble/curves/secp256k1';
+import { roettelerQubits, type KeyEvidence } from './attack';
 
 type Pt = ReturnType<typeof points>[number];
 type RGB = [number, number, number];
@@ -96,7 +97,13 @@ const LINES: Line[] = [
 
 const NS = 'http://www.w3.org/2000/svg';
 
-export function shorLab(): HTMLElement {
+/**
+ * In a report the lab opens on Bitcoin's own 256-bit curve, with the scanned public key when there is one.
+ * Solving is switched off there; the toy sizes run the real steps.
+ */
+export function shorLab(opts: { key?: Promise<KeyEvidence | null> } = {}): HTMLElement {
+  let big = false;
+  let yours: KeyEvidence | null = null;
   let curve: (typeof TOY_CURVES)[number] = TOY_CURVES[2]!;
   let all: Pt[] = [];
   let order: NonNullable<Pt>[] = [];
@@ -122,10 +129,16 @@ export function shorLab(): HTMLElement {
     sizes.append(b);
     return b;
   });
+  const bigBtn = button('lab-size is-big', '');
+  bigBtn.setAttribute('role', 'radio');
+  bigBtn.append(h('b', '256-bit'), h('span', 'Bitcoin'));
+  bigBtn.addEventListener('click', () => pickBig());
+  sizes.append(bigBtn);
   const curveLine = h('p', '');
   curveLine.className = 'lab-curve';
 
   const make = button('lab-make', 'Make a wallet');
+  const makeLabel = () => (make.textContent = `Make a ${big ? 256 : curve.bits}-bit wallet`);
   make.addEventListener('click', () => makeWallet());
 
   const keys = document.createElement('dl');
@@ -135,7 +148,8 @@ export function shorLab(): HTMLElement {
   kRow.append(h('dt', 'Private key k'), kVal);
   const pRow = div('lab-krow is-p');
   const pVal = h('dd', '');
-  pRow.append(h('dt', 'Public key P, as a point'), pVal);
+  const pkLbl = h('dt', 'Public key P, as a point');
+  pRow.append(pkLbl, pVal);
   // The same key the way a wallet writes it: 02 or 03 for even or odd y, then x in hex.
   const wRow = div('lab-krow is-w');
   const wVal = h('dd', '');
@@ -161,7 +175,9 @@ export function shorLab(): HTMLElement {
   slider.type = 'range';
   slider.id = sliderId;
   slider.min = '0';
-  field.append(svg, sLbl, slider);
+  const huge = div('lab-huge');
+  huge.append(h('b', '1.16 × 10⁷⁷'), h('span', 'points on Bitcoin’s curve. Too many to draw: the 9-bit curve has 313.'));
+  field.append(svg, huge, sLbl, slider);
 
   const solve = button('lab-go', 'Solve for the private key');
   solve.addEventListener('click', () => start());
@@ -171,6 +187,13 @@ export function shorLab(): HTMLElement {
 
   const actions = div('lab-actions');
   actions.append(solve);
+  const warn = div('lab-warn');
+  warn.setAttribute('role', 'note');
+  warn.append(
+    h('b', 'Not possible at 256 bits'),
+    h('p', `The same 8 steps need about ${fmt(roettelerQubits())} error-corrected qubits, and the newest estimate is still about 1,200. Among the largest runs so far: 70. Simulating it in a browser would take about 10¹⁵⁴ amplitudes, more bytes than there are atoms in the observable universe.`),
+    h('p', 'Pick 3 to 9 bits above to watch the same steps solve a small key.'),
+  );
 
   /* ---------------- the solution: register grid and worked lines */
   const plot = div('lab-plot');
@@ -195,9 +218,13 @@ export function shorLab(): HTMLElement {
   const status = div('lab-status');
   const statusText = h('p', '');
   statusText.setAttribute('aria-live', 'polite');
+  // One segment per step: filled once done, lit while being worked.
   const bar = div('lab-bar');
-  const barFill = document.createElement('i');
-  bar.append(barFill);
+  const segs = LINES.map(() => {
+    const i = document.createElement('i');
+    bar.append(i);
+    return i;
+  });
   status.append(statusText, skip, bar);
   // One stage for both pictures, pinned beside the steps: the curve while making a wallet and checking the
   // answer, the registers while solving. The reader can switch it by hand.
@@ -216,6 +243,7 @@ export function shorLab(): HTMLElement {
   const stage = div('lab-stage');
   stage.append(status, tabs, views);
   function view(v: 'curve' | 'grid'): void {
+    if (big) v = 'curve';
     fig.dataset.view = v;
     for (const [k, b] of tabBtns) {
       b.classList.toggle('is-on', k === v);
@@ -225,7 +253,7 @@ export function shorLab(): HTMLElement {
     plot.inert = v !== 'grid';
   }
   const side = div('lab-side');
-  side.append(sizes, curveLine, make, keys, actions, work, result);
+  side.append(sizes, curveLine, make, keys, actions, warn, work, result);
   const body = div('lab-body');
   body.append(stage, side);
   view('curve');
@@ -238,14 +266,24 @@ export function shorLab(): HTMLElement {
   const tag = document.createElement('span');
   tag.className = 'lab-tag';
   tag.textContent = 'Playground';
+  const edu = document.createElement('span');
+  edu.className = 'lab-tag is-edu';
+  edu.textContent = 'For education only';
   const say = document.createElement('p');
-  say.textContent = 'A demo of Shor’s algorithm on a toy curve, simulated in your browser. It is separate from your scan and never touches your keys.';
-  banner.append(tag, say);
+  say.textContent = 'Shor’s algorithm, simulated in your browser on small curves. It shows how the attack works, so you can check your exposure and move coins in good time. It only uses public keys and cannot recover a real Bitcoin key.';
+  banner.append(tag, edu, say);
   fig.append(banner, body, honest);
 
   /* ---------------- the curve */
   function pickCurve(i: number): void {
     curve = TOY_CURVES[i]!;
+    big = false;
+    fig.classList.remove('is-big');
+    bigBtn.classList.remove('is-on');
+    bigBtn.setAttribute('aria-checked', 'false');
+    tabBtns[1]![1].disabled = false;
+    pkLbl.textContent = 'Public key P, as a point';
+    makeLabel();
     all = points(curve.p);
     order = all.filter((q): q is NonNullable<Pt> => q !== null).sort((a, b) => a.x - b.x || a.y - b.y);
     sizeBtns.forEach((b, k) => {
@@ -270,6 +308,49 @@ export function shorLab(): HTMLElement {
     gMark.replaceChildren(mark(all[0]!, 'lab-g', 'G'));
     honest.textContent = `With ${curve.r - 1} keys, a laptop could also just try them all. Bitcoin has about 1.16 × 10⁷⁷. The same steps on it need about ${fmt(roettelerQubits())} error-corrected qubits, and no machine that size exists.`;
     makeWallet(seen);
+  }
+
+  function pickBig(): void {
+    big = true;
+    fig.classList.add('is-big');
+    sizeBtns.forEach((b) => {
+      b.classList.remove('is-on');
+      b.setAttribute('aria-checked', 'false');
+    });
+    bigBtn.classList.add('is-on');
+    bigBtn.setAttribute('aria-checked', 'true');
+    makeLabel();
+    curveLine.replaceChildren(tex('y^2 = x^3 + 7 \\pmod{p}', 'y² = x³ + 7 (mod p)'), ', Bitcoin’s own curve: p and the number of keys are both about 1.16 × 10⁷⁷.');
+    honest.textContent = 'This is the size that matters. The toy curves run the same steps; at 256 bits they need a machine that does not exist yet.';
+    reset();
+    if (yours) showBig(yours.x, yours.y, true);
+    else makeWallet();
+  }
+
+  /** A 256-bit public key, shown the way the toy keys are. Solving stays off at this size. */
+  function showBig(x: bigint, y: bigint, mine: boolean): void {
+    cancelAnimationFrame(walkRaf);
+    trail.replaceChildren();
+    thrown = undefined;
+    const xh = x.toString(16).padStart(64, '0');
+    const yh = y.toString(16).padStart(64, '0');
+    const pre = y % 2n === 0n ? '02' : '03';
+    pkLbl.textContent = mine ? 'Your public key P, from the scan' : 'Public key P, as a point';
+    pVal.textContent = `(${xh.slice(0, 6)}…${xh.slice(-4)}, ${yh.slice(0, 6)}…${yh.slice(-4)})`;
+    const code = document.createElement('code');
+    code.append(h('b', pre), xh);
+    wVal.replaceChildren(code);
+    if (mine) {
+      kVal.replaceChildren(h('span', 'Unknown. Only the owner has it'));
+      kRow.classList.add('is-gone');
+    } else {
+      kVal.replaceChildren(h('span', 'Made, used once, thrown away'));
+      kRow.classList.remove('is-gone');
+    }
+    wNote.textContent = mine
+      ? `The real public key from your scan. ${yours?.where ?? ''} Shor’s algorithm would start from exactly this.`.replace('  ', ' ')
+      : `${pre} because y is ${y % 2n === 0n ? 'even' : 'odd'}, then x in 64 hex digits: a real Bitcoin key, made in this browser.`;
+    reset();
   }
 
   const dotR = () => Math.max(0.6, curve.p / 90);
@@ -298,6 +379,12 @@ export function shorLab(): HTMLElement {
 
   /* ---------------- the wallet */
   function makeWallet(animate = true): void {
+    if (big) {
+      const sk = secp256k1.utils.randomPrivateKey();
+      const Q = secp256k1.ProjectivePoint.fromPrivateKey(sk).toAffine();
+      showBig(Q.x, Q.y, false);
+      return;
+    }
     const k = 1 + Math.floor(Math.random() * (curve.r - 1));
     setP(mul(k, all[0]!, curve.p));
     thrown = k;
@@ -399,8 +486,9 @@ export function shorLab(): HTMLElement {
     setStatus(-2);
     result.classList.remove('is-on');
     fig.classList.remove('is-solving', 'is-solved');
-    solve.disabled = false;
+    solve.disabled = big;
     solve.textContent = 'Solve for the private key';
+    tabBtns[1]![1].disabled = big;
     skip.hidden = true;
     xLbl.textContent = 'a';
     yLbl.textContent = 'b';
@@ -417,16 +505,22 @@ export function shorLab(): HTMLElement {
   function setStatus(i: number): void {
     const n = LINES.length;
     status.classList.toggle('is-idle', i === -2);
+    status.classList.toggle('is-blocked', i === -2 && big);
     status.classList.toggle('is-done', i >= n);
-    statusText.textContent =
-      i === -2
-        ? `${n} steps, from P alone`
+    const count = (k: number) => h('b', `${String(k).padStart(2, '0')}/${String(n).padStart(2, '0')}`);
+    statusText.replaceChildren(
+      ...(i === -2
+        ? [count(0), big ? 'Too large to run' : `${n} steps, from P alone`]
         : i === -1
-          ? `Computing all ${fmt(curve.r * curve.r)} amplitudes…`
+          ? [count(0), `Computing ${fmt(curve.r * curve.r)} amplitudes`]
           : i >= n
-            ? `Solved in ${n} steps. Private key below.`
-            : `Step ${i + 1} of ${n}: ${LINES[i]!.name}`;
-    barFill.style.transform = `scaleX(${Math.max(0, Math.min(n, i + 1)) / n})`;
+            ? [count(n), 'Solved. Private key below']
+            : [count(i + 1), LINES[i]!.name]),
+    );
+    segs.forEach((g, k) => {
+      g.classList.toggle('is-done', k < i || i >= n);
+      g.classList.toggle('is-now', k === Math.max(0, i) && i >= -1 && i < n);
+    });
   }
 
   const compute = (): ShorRun => (run ??= solveShor(P, curve.p));
@@ -640,12 +734,19 @@ export function shorLab(): HTMLElement {
 
   let seen = false;
   pickCurve(2);
+  if (opts.key) {
+    pickBig();
+    void opts.key.then((ev) => {
+      yours = ev;
+      if (ev && big) showBig(ev.x, ev.y, true);
+    });
+  }
   const io = new IntersectionObserver(
     ([e]) => {
       if (!e?.isIntersecting) return;
       io.disconnect();
       seen = true;
-      if (thrown !== undefined) walk(thrown, 'is-make');
+      if (!big && thrown !== undefined) walk(thrown, 'is-make');
     },
     { threshold: 0.4 },
   );

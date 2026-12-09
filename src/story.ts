@@ -47,7 +47,7 @@ export function story(plan: Plan, scan: ScanResult): HTMLElement[] {
     ? findKey(scan.endpoint, { address: top.address, type: top.type, scripthash: scanned?.scripthash }).catch(() => null)
     : Promise.resolve(null);
   const subject = top ?? plan.hidden[0];
-  return [made(subject, key), onChain(plan, top, key), backwards(plan), safe(plan), missing(), ifExisted(plan)];
+  return [made(subject, key), onChain(plan, top, key), backwards(plan, key), safe(plan), missing(), ifExisted(plan)];
 }
 
 /* ---------------------------------------------------------------- how a wallet is made */
@@ -251,9 +251,9 @@ function keyProof(k: KeyEvidence, g: Group): Node[] {
 
 /* ---------------------------------------------------------------- running it backwards */
 
-function backwards(plan: Plan): HTMLElement {
+function backwards(plan: Plan, key: Promise<KeyEvidence | null>): HTMLElement {
   const s = section('Running it backwards', 'st-back');
-  const how = 'Here it is on a small copy of Bitcoin’s curve: the same equation over a small prime. Your browser simulates the quantum computer, exactly and step by step. Make a wallet, or pick any public key, and ask for its private key. Shor’s algorithm gets it from the public key alone.';
+  const how = 'Here it is on a small copy of Bitcoin’s curve: the same equation over a small prime. Your browser simulates the quantum computer, exactly and step by step. It opens on Bitcoin’s own 256-bit curve, where it cannot run. Pick 3 to 9 bits, make a wallet, and ask for its private key: Shor’s algorithm gets it from the public key alone.';
   const t = plan.totals;
   const lead =
     t.exposedSats > 0
@@ -265,7 +265,7 @@ function backwards(plan: Plan): HTMLElement {
           : t.exposedEmpty > 0
             ? 'This wallet holds nothing now, but some of its keys are public. Anything sent to those addresses would face this attack from the start.'
             : 'This wallet holds nothing now, so there is nothing to attack. This is what a public key on chain would face.';
-  s.append(p(`${lead} ${how}`, 'wp-intro'), shorLab());
+  s.append(p(`${lead} ${how}`, 'wp-intro'), shorLab({ key }));
   return s;
 }
 
