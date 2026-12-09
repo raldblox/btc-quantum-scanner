@@ -74,4 +74,6 @@ Lookups go to an Esplora-compatible API, by default `https://blockstream.info/ap
 
 ## License
 
-MIT
+Copyright (c) 2026 raldblox. Licensed under the [GNU Affero General Public License v3.0](LICENSE): you may use, study, change and share the code, and anyone who runs a changed version as a website must publish their full source under the same license. Versions up to 0.9.1 were released under the MIT license.
+
+The name Bitcoin Exposure Scanner and its logo are not covered by the code license. Forks must use a different name.
