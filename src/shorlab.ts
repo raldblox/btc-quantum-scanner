@@ -168,12 +168,8 @@ export function shorLab(): HTMLElement {
   const skip = button('lab-skip', 'Show every step now');
   skip.addEventListener('click', () => finish());
 
-  const left = div('lab-left');
   const actions = div('lab-actions');
   actions.append(solve);
-  left.append(sizes, curveLine, make, keys, actions);
-  const setup = div('lab-setup');
-  setup.append(left, field);
 
   /* ---------------- the solution: register grid and worked lines */
   const plot = div('lab-plot');
@@ -202,10 +198,36 @@ export function shorLab(): HTMLElement {
   const barFill = document.createElement('i');
   bar.append(barFill);
   status.append(statusText, skip, bar);
-  const right = div('lab-right');
-  right.append(status, work, result);
+  // One stage for both pictures, pinned beside the steps: the curve while making a wallet and checking the
+  // answer, the registers while solving. The reader can switch it by hand.
+  const tabs = div('lab-tabs');
+  tabs.setAttribute('role', 'tablist');
+  tabs.setAttribute('aria-label', 'Picture');
+  const tabBtns = (['curve', 'grid'] as const).map((v) => {
+    const b = button('lab-tab', v === 'curve' ? 'The curve' : 'The registers');
+    b.setAttribute('role', 'tab');
+    b.addEventListener('click', () => view(v));
+    tabs.append(b);
+    return [v, b] as const;
+  });
+  const views = div('lab-views');
+  views.append(field, plot);
+  const stage = div('lab-stage');
+  stage.append(status, tabs, views);
+  function view(v: 'curve' | 'grid'): void {
+    fig.dataset.view = v;
+    for (const [k, b] of tabBtns) {
+      b.classList.toggle('is-on', k === v);
+      b.setAttribute('aria-selected', String(k === v));
+    }
+    field.inert = v !== 'curve';
+    plot.inert = v !== 'grid';
+  }
+  const side = div('lab-side');
+  side.append(sizes, curveLine, make, keys, actions, work, result);
   const body = div('lab-body');
-  body.append(plot, right);
+  body.append(stage, side);
+  view('curve');
 
   const honest = h('p', '');
   honest.className = 'lab-honest';
@@ -218,7 +240,7 @@ export function shorLab(): HTMLElement {
   const say = document.createElement('p');
   say.textContent = 'A demo of Shor’s algorithm on a toy curve, simulated in your browser. It is separate from your scan and never touches your keys.';
   banner.append(tag, say);
-  fig.append(banner, setup, body, honest);
+  fig.append(banner, body, honest);
 
   /* ---------------- the curve */
   function pickCurve(i: number): void {
@@ -369,6 +391,7 @@ export function shorLab(): HTMLElement {
   /* ---------------- solving */
   function reset(): void {
     clearTimeout(timer);
+    view('curve');
     run = undefined;
     shown = -1;
     work.replaceChildren(wait);
@@ -419,7 +442,8 @@ export function shorLab(): HTMLElement {
     // Take the reader to the solution, and keep the newest line in view until they scroll themselves.
     following = true;
     for (const ev of ['wheel', 'touchmove', 'keydown'] as const) addEventListener(ev, stopFollowing, { passive: true, once: true });
-    body.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
+    view('grid');
+    work.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
     // Give the button a frame to show it was pressed before the simulation runs.
     timer = window.setTimeout(() => {
       compute();
@@ -478,6 +502,8 @@ export function shorLab(): HTMLElement {
     roll(kBig, `k = ${r.recovered}`, { quick: true, now: true });
     kVal.replaceChildren(h('b', String(r.recovered)), h('span', ` = 0x${hex(r.recovered, curve.r)} in hex`));
     kRow.classList.remove('is-gone');
+    // The last step, checked on the curve: k·G walked out until it lands on P.
+    view('curve');
     walk(r.recovered, 'is-check');
     kNote.textContent =
       thrown !== undefined
