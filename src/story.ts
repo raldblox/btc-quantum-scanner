@@ -406,14 +406,21 @@ function qubitGap(): HTMLElement {
 
   // The two numbers that matter, side by side.
   const head = el('div', 'qg-head');
-  const stat = (cls: string, label: string, value: string, sub: string) => {
+  // A range is two rolled numbers with a small "to" between; the figure shrinks to stay on one line.
+  const stat = (cls: string, label: string, values: string[], sub: string) => {
     const d = el('div', `qg-stat ${cls}`);
-    d.append(el('span', 'qg-k', label), roll(el('b', 'qg-v'), value), el('span', 'qg-sub', sub));
+    const v = el('b', 'qg-v');
+    v.style.setProperty('--chars', String(values.join('').length + (values.length - 1) * 1.6));
+    values.forEach((x, i) => {
+      if (i) v.append(el('span', 'qg-to', 'to'));
+      v.append(roll(el('span', ''), x));
+    });
+    d.append(el('span', 'qg-k', label), v, el('span', 'qg-sub', sub));
     head.append(d);
   };
-  stat('is-built', 'Run so far', fmt(BUILT), 'error-corrected qubits, among the largest runs reported, July 2026');
-  stat('is-need', 'Needed for one key', `${fmt(NEED_LOW)} to ${fmt(NEED_HIGH)}`, 'error-corrected qubits, by the published estimates');
-  stat('is-gap', 'Scale-up needed', `${Math.round(NEED_LOW / BUILT)}× to ${Math.round(NEED_HIGH / BUILT)}×`, 'the qubits of that run');
+  stat('is-built', 'Run so far', [fmt(BUILT)], 'error-corrected qubits, among the largest runs reported, July 2026');
+  stat('is-need', 'Needed for one key', [fmt(NEED_LOW), fmt(NEED_HIGH)], 'error-corrected qubits, by the published estimates');
+  stat('is-gap', 'Scale-up needed', [`${Math.round(NEED_LOW / BUILT)}×`, `${Math.round(NEED_HIGH / BUILT)}×`], 'the qubits of that run');
 
   // The scale: 0 to the highest estimate, drawn to size.
   const scale = el('div', 'qg-scale');
