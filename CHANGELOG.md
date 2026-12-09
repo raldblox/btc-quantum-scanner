@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-09
+
+### Changed
+
+- The playground says plainly that the browser simulates the quantum computer: step 1 explains that a quantum computer would hold every pair at once in its qubits, while the browser stores one amplitude per pair.
+
 ## [0.9.0] - 2026-12-08
 
 ### Added
