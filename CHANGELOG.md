@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.9.8] - 2026-12-09
+
+### Fixed
+
+- The playground's status line stays on one line: before a run it reads "8 steps, from P alone" with no empty progress bar, and the skip link is a short "Skip".
+
 ## [0.9.7] - 2026-12-09
 
 ### Changed
