@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.10.6] - 2026-12-09
+
+### Changed
+
+- Report reveals follow the scroll. Each block of a section (its heading, text, figure, and each card or step of a list) rises and fades in as it comes on screen, so the page arrives in reading order. Before, a whole section, up to 1,500px tall, wiped in at once as its top appeared, and its cards revealed a second time. Cards side by side start a beat apart, left to right. Browsers without scroll-linked animation play the same reveal once.
+- Counters, charts, the attack diagrams and the playground start at one shared point, once their block is fully shown. Before, each used its own trigger and some played while still hidden.
+
+### Fixed
+
+- Counters and figures at the very end of the page now start: they could never scroll far enough up to trigger.
+
 ## [0.10.5] - 2026-12-09
 
 ### Fixed
