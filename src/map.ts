@@ -219,9 +219,9 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
     const R = RINGS[2]!.r + 1.2;
     const box = (dist: number) => {
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-      // The near half, where the sectors are, and the center.
-      for (let i = 0; i <= 48; i++) {
-        const a = Math.PI + (i / 48) * Math.PI;
+      // The whole outer ring, so its far side and the coin at the center stay clear of the search above.
+      for (let i = 0; i <= 96; i++) {
+        const a = (i / 96) * Math.PI * 2;
         const dy = -dist * sp;
         const dz = R * Math.sin(a) + dist * cp;
         const Zc = -dy * sp + dz * cp;
@@ -243,7 +243,7 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
     }
     const b = box(hi);
     // Centered in the room, a little lower to leave space for the labels under the near sectors.
-    const want = top + 16 + roomH / 2;
+    const want = top + 28 + roomH / 2;
     return { tx: 0, tz: 0, dist: hi, pitch, ox: 0, oy: want - cy0 - (b.y0 + b.y1) / 2 };
   }
 
@@ -369,8 +369,10 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
 
     ctx.clearRect(0, 0, w, h);
 
-    // Horizon: a soft band of light and a hairline.
+    // Horizon: a soft band of light and a hairline. Arranged, the camera looks down and the horizon would
+    // cross the hero copy, so it fades out with the sector labels coming in.
     const hy = cy - Math.tan(cam.pitch) * F;
+    ctx.globalAlpha = 1 - shown;
     const band = ctx.createLinearGradient(0, hy - 160, 0, hy + 60);
     band.addColorStop(0, 'rgba(190,196,230,0)');
     band.addColorStop(0.73, 'rgba(200,205,235,0.14)');
@@ -383,6 +385,7 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
     line.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = line;
     ctx.fillRect(0, hy, w, 1);
+    ctx.globalAlpha = 1;
 
     // Rings: one hairline each, turning with its wallets. Every dot on the map is a real address.
     ctx.strokeStyle = 'rgba(238,240,246,0.16)';
@@ -457,15 +460,18 @@ export function createMap(canvas: HTMLCanvasElement, panel: HTMLElement, on: { p
 
     // Constellation: around each lifted wallet, the nearby addresses join it and each other. A line's
     // strength is how close its ends are to the wallet, so the web fades out with distance.
+    // Only on the rings: arranged, the sectors pack wallets so tightly that the web would be a blur, and costly.
     const REACH = 1.7;
     for (const l of nodes.values()) {
-      if (l.lift < 0.01 || !l.shown) continue;
-      const near: { n: MapNode; p: number }[] = [];
+      if (mode !== 'exposure' || l.lift < 0.01 || !l.shown) continue;
+      let near: { n: MapNode; p: number; d: number }[] = [];
       for (const n of nodes.values()) {
         if (n === l || !n.shown) continue;
         const d = Math.hypot(n.x - l.x, n.z - l.z);
-        if (d < REACH) near.push({ n, p: Math.exp(-((d / (REACH * 0.6)) ** 2)) });
+        if (d < REACH) near.push({ n, p: Math.exp(-((d / (REACH * 0.6)) ** 2)), d });
       }
+      // The closest few carry the picture; the rest would be faint lines at a quadratic cost.
+      if (near.length > 24) near = near.sort((u, v) => u.d - v.d).slice(0, 24);
       // Hairlines: these show who is nearby, across belts, not a link between owners. A public key's own
       // addresses get the heavier, colored line below.
       ctx.lineWidth = 0.75;

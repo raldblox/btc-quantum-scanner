@@ -128,7 +128,36 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('#arrange button'))
   b.addEventListener('click', () => {
     for (const o of document.querySelectorAll('#arrange button')) o.setAttribute('aria-pressed', String(o === b));
     map.arrange(b.dataset.by as Arrangement);
+    heroFor(b.dataset.by as Arrangement);
   });
+}
+
+// The hero's question follows the arrangement; the search stays where it is.
+const HERO: Record<Arrangement, [string, string, string]> = {
+  exposure: ['How exposed is', 'your bitcoin?', 'See whether an address has shown its public key on chain, and what to do about it. No computer can break a bitcoin key today.'],
+  type: ['Which outputs', 'show their key?', 'Pay-to-public-key and Taproot outputs show the key from the start. The others show it the first time they spend. Check yours below.'],
+  holder: ['Who holds', 'the exposed coins?', 'The largest addresses by holder: Satoshi era, exchanges, funds and issuers, hacked and seized. Check yours below.'],
+  balance: ['Where the', 'big balances sit', 'The largest addresses by rank, and how much of each group is already exposed. Check yours below.'],
+};
+function heroFor(by: Arrangement): void {
+  const h1 = document.querySelector<HTMLElement>('.intro h1');
+  const lede = document.querySelector<HTMLElement>('.intro .lede');
+  if (!h1 || !lede) return;
+  const [a, dim, text] = HERO[by];
+  const set = () => {
+    const span = document.createElement('span');
+    span.className = 'dim';
+    span.textContent = dim;
+    h1.replaceChildren(`${a} `, span);
+    lede.textContent = text;
+  };
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return set();
+  const intro = h1.parentElement!;
+  intro.classList.add('is-swapping');
+  setTimeout(() => {
+    set();
+    intro.classList.remove('is-swapping');
+  }, 180);
 }
 
 
