@@ -1,5 +1,5 @@
 /**
- * The playground: Shor's algorithm run backwards from a public key, on a small copy of Bitcoin's curve.
+ * The playground: Shor's algorithm, simulated exactly, run backwards from a public key, on a small copy of Bitcoin's curve.
  * The visitor makes a wallet the real way (a random k, then P = kG, then k is thrown away) or picks any public
  * key on the curve, then asks for the private key. The worked solution fills in line by line while the register
  * grid follows it. Every number on screen comes from the exact simulation in shor.ts, which only sees P.
@@ -36,7 +36,7 @@ const LINES: Line[] = [
     grid: 0,
     name: 'Every pair at once',
     eq: (r) => [`\\lvert\\psi\\rangle = \\tfrac{1}{${r.r}} \\textstyle\\sum_{a,b=0}^{${r.r - 1}} \\lvert a\\rangle \\lvert b\\rangle`, `|ψ⟩ = (1/${r.r}) Σ |a⟩|b⟩`],
-    note: (r) => `${r.exponentQubits} qubits hold all ${fmt(r.amplitudes)} pairs (a, b). Each square on the grid is one pair.`,
+    note: (r) => `A quantum computer would hold all ${fmt(r.amplitudes)} pairs (a, b) at once in ${r.exponentQubits} qubits. This browser simulates that by storing one amplitude per pair. Each square on the grid is one pair.`,
   },
   {
     grid: 1,
@@ -108,7 +108,7 @@ export function shorLab(): HTMLElement {
 
   const fig = document.createElement('figure');
   fig.className = 'lab';
-  fig.setAttribute('aria-label', 'Shor’s algorithm, run in this browser on a small curve');
+  fig.setAttribute('aria-label', 'Shor’s algorithm, simulated in this browser on a small curve');
 
   /* ---------------- setup: the curve, the wallet, the public key */
   const sizes = div('lab-sizes');

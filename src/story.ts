@@ -243,7 +243,7 @@ function keyProof(k: KeyEvidence, g: Group): Node[] {
 function backwards(): HTMLElement {
   const s = section('Running it backwards', 'st-back');
   s.append(
-    p('Here is the attack, run in full on a small copy of Bitcoin’s curve: the same equation over a small prime. Make a wallet, or pick any public key, and ask for its private key. Shor’s algorithm gets it from the public key alone.', 'wp-intro'),
+    p('Here is the attack on a small copy of Bitcoin’s curve: the same equation over a small prime. Your browser simulates the quantum computer, exactly and step by step. Make a wallet, or pick any public key, and ask for its private key. Shor’s algorithm gets it from the public key alone.', 'wp-intro'),
     shorLab(),
   );
   return s;
@@ -427,7 +427,7 @@ function qubitGap(): HTMLElement {
   };
   li('An error-corrected qubit, also called a logical qubit, is built from many raw ones so it can run for a long time without mistakes. Chips quoted with hundreds or thousands of raw qubits are not the same thing.');
   li(`The newest estimate puts the raw qubits for one key at under 500,000. The run needs millions of steps in a row without a fault.`);
-  li('The playground above needed none of this: a key that small fits in an ordinary computer’s memory.');
+  li('The playground above needed none of this: at that size, an ordinary computer can simulate the whole run.');
   const src = el('p', 'qg-src', 'Sources: ');
   [SOURCES.ibm, SOURCES.google, SOURCES.roetteler, SOURCES.litinski].forEach((x, i) => src.append(...(i ? [', ', cite(x)] : [cite(x)])));
   box.append(quantumFigure(BUILT, NEED_LOW, NEED_HIGH), head, scale, notes, src);
