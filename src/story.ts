@@ -7,7 +7,7 @@ import { secp256k1 } from '@noble/curves/secp256k1';
 import { bytesToHex } from '@noble/hashes/utils';
 import { attackFigure } from './attackviz';
 import { classicalYears, findKey, N, roettelerQubits, sci, SEC2, SOURCES, timeForward, type KeyEvidence } from './attack';
-import { roll, tex } from './fx';
+import { onView, roll, tex } from './fx';
 import { keyTargets } from './pubkey';
 import { btc, MAX_TX_VB, moveCost, type Group, type Plan } from './plan';
 import { shorLab } from './shorlab';
@@ -522,15 +522,7 @@ function ifExisted(plan: Plan): HTMLElement {
 /* ---------------------------------------------------------------- shared */
 
 function onScreen(node: Element, fn: () => void): void {
-  const io = new IntersectionObserver(
-    ([e]) => {
-      if (!e?.isIntersecting) return;
-      io.disconnect();
-      fn();
-    },
-    { threshold: 0.3 },
-  );
-  io.observe(node);
+  onView(node, fn);
 }
 
 /** A small table of figures, with the sources they come from. */

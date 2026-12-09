@@ -1,3 +1,4 @@
+import { onView } from './fx';
 /**
  * What's missing, drawn. On the left, a superconducting quantum computer as it looks with its case off: gold
  * cooling plates stepping down to the chip at the bottom, held near absolute zero, with control lines carrying
@@ -148,15 +149,9 @@ function grid(built: number, low: number, high: number): HTMLElement {
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(step);
   };
-  const io = new IntersectionObserver(
-    ([e]) => {
-      if (!e?.isIntersecting) return;
-      io.disconnect();
-      run();
-    },
-    { threshold: 0.35 },
-  );
-  io.observe(canvas);
+  onView(canvas, () => {
+    run();
+  });
   new ResizeObserver(() => paint()).observe(canvas);
   matchMedia('print').addEventListener('change', (e) => e.matches && ((t = 1), paint()));
   return wrap;
@@ -171,14 +166,8 @@ export function quantumFigure(built: number, low: number, high: number): HTMLEle
   cap.textContent = 'A quantum computer with its case off: cooling plates step down to the chip, kept near −273 °C, while control lines carry pulses down to it.';
   left.append(fridge(), cap);
   fig.append(left, grid(built, low, high));
-  const io = new IntersectionObserver(
-    ([e]) => {
-      if (!e?.isIntersecting) return;
-      io.disconnect();
-      fig.classList.add('is-on');
-    },
-    { threshold: 0.3 },
-  );
-  io.observe(fig);
+  onView(fig, () => {
+    fig.classList.add('is-on');
+  });
   return fig;
 }

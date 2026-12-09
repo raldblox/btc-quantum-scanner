@@ -561,10 +561,17 @@ button.ghost, .chip { text-transform: none; letter-spacing: 0; }
 @media (prefers-reduced-motion: reduce) { .odo-s { transition: none; } }
 
 /* Reveals: a fade and a wipe from the top. Nothing moves. */
-.reveal { opacity: 0; transition: opacity 0.9s var(--ease); }
-.reveal.is-in { opacity: 1; animation: rv-wipe 1.1s var(--ease) backwards; }
-@keyframes rv-wipe { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
-.reveal:not(.is-in) .wp-meter i, .reveal:not(.is-in) .rv-gauge-bar::after { transform: scaleX(0); }
+/* Reveals: each block rises 14px and fades in. Scroll-linked where supported, so it moves with the reader;
+   blocks side by side (--c) start a beat apart, left to right. */
+@keyframes rv-rise { from { opacity: 0; transform: translateY(14px); } }
+@supports (animation-timeline: view()) {
+  .reveal { animation: rv-rise cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-timeline: view(); animation-range: entry calc(8px + var(--c, 0) * 36px) entry calc(140px + var(--c, 0) * 36px); }
+}
+@supports not (animation-timeline: view()) {
+  .reveal { opacity: 0; transform: translateY(14px); transition: opacity 0.7s var(--ease), transform 0.7s var(--ease); transition-delay: calc(var(--c, 0) * 90ms); }
+  .reveal.is-shown { opacity: 1; transform: none; }
+}
+.reveal:not(.is-in) .wp-meter i, .wp-meter.reveal:not(.is-in) i, .reveal:not(.is-in) .rv-gauge-bar::after { transform: scaleX(0); }
 .wp-meter i { transform-origin: left; transition: transform 1.4s var(--ease) 0.3s; }
 
 
@@ -1046,7 +1053,7 @@ html, body { overflow-x: clip; }
   .wp-find, .wp-steps > li, .wp-card, .rv-sev, tr, .rv-math, .rv-proof-key { break-inside: avoid; }
   .rv-math dl > div { grid-template-columns: minmax(0, 13em) minmax(0, 1fr); padding: 5px 0; }
   .rv-math dt, .rv-math dd { font-size: 11px; }
-  .reveal { opacity: 1 !important; animation: none !important; }
+  .reveal { opacity: 1 !important; transform: none !important; animation: none !important; }
   .odo-s { transition: none !important; }
   .wp-card::after, .rv-math::after, .lab::after, .ks::after, .wk::after, .qg::after, .rv-gauge::after, .wp-steps > li::after, .detail::after, .rv-cover::before, .wp-sec > h2::before { display: none; }
   .rv-big, .rv-stamp, .ks-b, .lab-k-big, .stat-figure { text-shadow: none !important; filter: none !important; }

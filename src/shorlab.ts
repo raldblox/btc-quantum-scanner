@@ -4,7 +4,7 @@
  * key on the curve, then asks for the private key. The worked solution fills in line by line while the register
  * grid follows it. Every number on screen comes from the exact simulation in shor.ts, which only sees P.
  */
-import { roll, tex } from './fx';
+import { onView, roll, tex } from './fx';
 import { add, doubleAndAdd, euclid, mul, points, solveShor, show, TOY_CURVES, type ShorRun } from './shor';
 import { secp256k1 } from '@noble/curves/secp256k1';
 import { roettelerQubits, type KeyEvidence } from './attack';
@@ -741,16 +741,10 @@ export function shorLab(opts: { key?: Promise<KeyEvidence | null> } = {}): HTMLE
       if (ev && big) showBig(ev.x, ev.y, true);
     });
   }
-  const io = new IntersectionObserver(
-    ([e]) => {
-      if (!e?.isIntersecting) return;
-      io.disconnect();
-      seen = true;
-      if (!big && thrown !== undefined) walk(thrown, 'is-make');
-    },
-    { threshold: 0.4 },
-  );
-  io.observe(field);
+  onView(field, () => {
+    seen = true;
+    if (!big && thrown !== undefined) walk(thrown, 'is-make');
+  });
   new ResizeObserver(() => paint()).observe(canvas);
   // On paper, the whole solution.
   matchMedia('print').addEventListener('change', (e) => {

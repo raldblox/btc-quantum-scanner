@@ -2,9 +2,9 @@
  * Motion and notation for the report.
  * - roll(): figures turn over like a mechanical counter, digit by digit. The figure's width and baseline are
  *   fixed by an invisible copy of the final text, so nothing around it moves.
- * - reveal(): sections fade and wipe in from the top as they scroll into view. Opacity and clipping only,
- *   so the layout never shifts. The wipe starts after the element is seen: a clipped element does not count
- *   as visible to IntersectionObserver.
+ * - reveal(): each block of a section rises and fades in as it scrolls into view, following the scroll.
+ *   Opacity and transform only, so the layout never shifts.
+ * - onView(): one trigger line for everything that moves on its own, past the point every reveal finishes.
  * - tex(): equations set by KaTeX, loaded once the report opens.
  * All of it settles at once for print and for anyone who asks the system for less motion.
  */
@@ -105,41 +105,86 @@ function settle(target: HTMLElement): void {
   target.querySelectorAll<HTMLElement>('.odo-d').forEach((d) => d.style.setProperty('--n', d.dataset.to ?? '0'));
 }
 
-const seen = new IntersectionObserver(
+/* ---------------------------------------------------------------- one line for every start */
+// Anything that moves on its own (a counter, a chart, the playground) starts once its top passes 72% of the
+// screen: the point where its scroll reveal has finished, so the motion is never spent while it is hidden.
+const LINE = '0px 0px -30% 0px';
+const waits = new Map<Element, (() => void)[]>();
+const line = new IntersectionObserver(
   (entries) => {
     for (const e of entries) {
-      if (!e.isIntersecting) continue;
-      seen.unobserve(e.target);
-      odos.delete(e.target as HTMLElement);
-      settle(e.target as HTMLElement);
+      // Past the line, or already above the screen after a jump.
+      if (!e.isIntersecting && !(e.rootBounds && e.boundingClientRect.bottom <= e.rootBounds.top)) continue;
+      line.unobserve(e.target);
+      const fns = waits.get(e.target) ?? [];
+      waits.delete(e.target);
+      for (const fn of fns) fn();
     }
   },
-  { rootMargin: '0px 0px -12% 0px' },
+  { rootMargin: LINE },
 );
+// The last blocks of a page can never scroll up to the line: at the bottom, whatever is on screen starts.
+addEventListener(
+  'scroll',
+  () => {
+    if (waits.size === 0 || innerHeight + scrollY < document.documentElement.scrollHeight - 4) return;
+    for (const [node, fns] of [...waits]) {
+      const r = node.getBoundingClientRect();
+      if (r.top >= innerHeight || r.bottom <= 0 || (r.width === 0 && r.height === 0)) continue;
+      line.unobserve(node);
+      waits.delete(node);
+      for (const fn of fns) fn();
+    }
+  },
+  { passive: true },
+);
+/** Runs fn once the node is on screen, past the line every reveal finishes at. */
+export function onView(node: Element, fn: () => void): void {
+  const fns = waits.get(node);
+  if (fns) fns.push(fn);
+  else {
+    waits.set(node, [fn]);
+    line.observe(node);
+  }
+}
 function watch(target: HTMLElement): void {
   odos.add(target);
-  seen.observe(target);
+  onView(target, () => {
+    if (!odos.delete(target)) return;
+    settle(target);
+  });
 }
 
 /* ---------------------------------------------------------------- reveals */
-const shown = new IntersectionObserver(
+// Where the browser supports it, a reveal follows the scroll itself (a view timeline): each block rises and
+// fades in over the first 140px it travels on screen, and runs back if the reader scrolls up. Elsewhere
+// it plays once as it enters. Blocks side by side start one after another, left to right.
+const scrubbed = typeof CSS !== 'undefined' && CSS.supports('animation-timeline: view()');
+const entering = new IntersectionObserver(
   (entries) => {
     for (const e of entries) {
       if (!e.isIntersecting) continue;
-      shown.unobserve(e.target);
-      const t = e.target as HTMLElement;
-      t.classList.add('is-in');
+      entering.unobserve(e.target);
+      e.target.classList.add('is-shown');
     }
   },
-  { rootMargin: '0px 0px -10% 0px' },
+  { rootMargin: '0px 0px -8% 0px' },
 );
 
-/** Marks elements to fade in when they scroll into view. */
-export function reveal(...nodes: Element[]): void {
+/** Marks blocks to rise in as they scroll into view, in reading order. */
+export function reveal(...nodes: HTMLElement[]): void {
+  if (calm() || printing.matches) return;
   for (const n of nodes) {
-    if (calm() || printing.matches) continue;
+    // Its place in its row: blocks on the same line start a beat apart.
+    let c = 0;
+    for (let s = n.previousElementSibling as HTMLElement | null; s; s = s.previousElementSibling as HTMLElement | null) {
+      if (Math.abs(s.offsetTop - n.offsetTop) < 4) c++;
+      else break;
+    }
+    n.style.setProperty('--c', String(Math.min(c, 3)));
     n.classList.add('reveal');
-    shown.observe(n);
+    if (!scrubbed) entering.observe(n);
+    onView(n, () => n.classList.add('is-in'));
   }
 }
 
@@ -147,7 +192,7 @@ export function reveal(...nodes: Element[]): void {
 function finishAll(): void {
   for (const o of odos) settle(o);
   odos.clear();
-  document.querySelectorAll('.reveal').forEach((n) => n.classList.add('is-in'));
+  document.querySelectorAll('.reveal').forEach((n) => n.classList.add('is-in', 'is-shown'));
 }
 printing.addEventListener('change', (e) => e.matches && finishAll());
 addEventListener('beforeprint', finishAll);

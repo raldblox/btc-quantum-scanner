@@ -261,7 +261,14 @@ function render(): void {
   // The map sits on the page itself: inside the report, the report's clip would cut it off past the last section.
   document.querySelector('body > .rv-map')?.remove();
   document.body.append(mapRail([...out.querySelectorAll<HTMLElement>(':scope > section.wp-sec, :scope > section.wp-sum')]));
-  reveal(...out.querySelectorAll(':scope > section, :scope > footer, .wp-find, .wp-card'));
+  // Each block of a section is revealed on its own, and lists and grids item by item, so the page arrives in
+  // reading order as it scrolls instead of a whole section at once.
+  const GROUPED = '.wp-steps, .wp-watch, .wp-where, .rv-method, .st-split, .wk-notes, .wp-finds, .ks';
+  reveal(
+    ...[...out.querySelectorAll<HTMLElement>(':scope > section, :scope > footer')].flatMap((s) =>
+      [...s.children].flatMap((c) => (c.matches(GROUPED) ? [...(c.children as HTMLCollectionOf<HTMLElement>)] : [c as HTMLElement])),
+    ),
+  );
   printFooter(id);
   setMark(id);
   dock.classList.add('is-ready');
