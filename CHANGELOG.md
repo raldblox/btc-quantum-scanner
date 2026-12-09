@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.9.6] - 2026-12-09
+
+### Fixed
+
+- The qubit figures in "Why yours is still safe for now" stay on one line: a range reads as two numbers with a small "to" between, and the figure shrinks to fit its box instead of wrapping.
+
 ## [0.9.5] - 2026-12-09
 
 ### Fixed
