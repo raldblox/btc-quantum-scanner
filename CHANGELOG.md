@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-09
+
+### Changed
+
+- "Running it backwards" opens with what the attack means for this scan: the exposed amount it would target, that hashed keys are out of its reach until a spend reveals them, that a shared xpub already gives every public key, or that an empty wallet has nothing to take.
+- For hidden coins, "Why yours is still safe for now" adds the second layer: reversing the hash would take Grover's algorithm about 2⁸⁰ steps.
+- The playground carries a banner marking it as a demo on a toy curve, separate from the scan.
+- The steps in "How a wallet is made" are joined by animated one-way arrows at the grid junctions.
+
 ## [0.9.2] - 2026-12-09
 
 ### Changed
