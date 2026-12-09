@@ -947,6 +947,9 @@ input[type='range']:focus-visible { outline: 1px solid var(--violet); outline-of
 @media (prefers-reduced-motion: reduce) { .qc *, .qc-pulse { animation: none !important; } .qc-pulse { display: none; } }
 
 /* The map: one mark per section down the left edge. */
+/* Full-bleed glows reach past the edges; clip them so phones cannot scroll sideways. */
+html, body { overflow-x: clip; }
+@media (max-width: 860px) { .rv-map { display: none; } }
 .rv-map { position: fixed; left: max(12px, calc((100vw - 1120px) / 2 - 200px)); top: 50%; z-index: 10; transform: translateY(-50%); opacity: 0; pointer-events: none; transition: opacity 0.4s var(--ease); }
 .in-report .rv-map { opacity: 1; pointer-events: auto; }
 .rv-map::before, .rv-map-fill { content: ''; position: absolute; left: 5px; top: 14px; bottom: 14px; width: 1px; }
