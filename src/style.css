@@ -424,7 +424,10 @@ h2 { font-size: clamp(32px, 4.4vw, 52px); margin-bottom: 20px; }
 .rv-big.is-pending { color: var(--faint); }
 .rv-stamp strong { font: 500 clamp(17px, 1.8vw, 21px)/1.05 var(--sans); letter-spacing: -0.01em; text-transform: uppercase; max-width: 9ch; }
 .rv-stamp-k { font: 9px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.8; }
+.rv-fig { min-width: 0; container-type: inline-size; }
 .rv-big { margin: 18px 0 0; font: 400 clamp(44px, 8vw, 104px)/0.95 var(--mono); letter-spacing: -0.05em; color: var(--tone); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.rv-big:has(.rv-unit) { font-size: min(clamp(44px, 8vw, 104px), calc(100cqi / var(--chars) / 0.65)); white-space: nowrap; overflow-wrap: normal; }
+.rv-unit { margin-left: 0.22em; font-size: 0.42em; letter-spacing: 0.04em; }
 .rv-line { margin: 14px 0 0; min-height: 3.2em; line-height: 1.6; max-width: 52ch; color: var(--mute); font-size: 17px; text-wrap: pretty; }
 .rv-run { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
 .rv-stop { min-height: 0; padding: 0; border: 0; background: none; color: var(--mute); font: 13px var(--mono); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 0.22em; }
@@ -727,12 +730,12 @@ input[type='range']:focus-visible { outline: 1px solid var(--violet); outline-of
 .wk-head > * + *, .wk-row > * + * { border-left: 1px solid var(--line); }
 .wk-row { border-top: 1px solid var(--line); }
 .wk-col { position: relative; display: grid; gap: 5px; align-content: start; }
-.wk-arrow { position: absolute; z-index: 1; left: 0; bottom: 0; display: flex; align-items: center; gap: 7px; padding: 5px 9px; border: 1px solid rgb(0 229 255 / 0.4); background: rgb(6 10 18); box-shadow: 0 0 0 4px rgb(6 10 18), 0 0 22px rgb(0 229 255 / 0.18); transform: translate(-50%, 50%); }
-.wk-arrow svg { display: block; width: 32px; height: 12px; overflow: visible; }
-.wk-a-line { fill: none; stroke: var(--violet); stroke-width: 1.6; stroke-opacity: 0.7; stroke-dasharray: 4 3; animation: wk-flow 0.9s linear infinite; }
-.wk-a-head { fill: none; stroke: var(--violet); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 3px rgb(0 229 255 / 0.9)); }
-.wk-a-t { font: 9.5px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--violet); opacity: 0.75; white-space: nowrap; }
-@keyframes wk-flow { to { stroke-dashoffset: -7; } }
+.wk-arrow { position: absolute; z-index: 1; left: 0; bottom: 0; display: flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--line-2); background: var(--bg-2, #0a0f19); transform: translate(-50%, 50%); }
+.wk-arrow svg { display: block; width: 28px; height: 10px; overflow: visible; }
+.wk-a-line { fill: none; stroke: var(--mute); stroke-width: 1.2; stroke-dasharray: 3 3; animation: wk-flow 1.4s linear infinite; }
+.wk-a-head { fill: none; stroke: var(--violet); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.wk-a-t { font: 9px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); white-space: nowrap; }
+@keyframes wk-flow { to { stroke-dashoffset: -6; } }
 @media (prefers-reduced-motion: reduce) { .wk-a-line { animation: none; } }
 .wk-n { font: 500 11px var(--mono); letter-spacing: 0.1em; color: var(--violet); }
 .wk-col h3 { margin: 0; font-size: 18px; }

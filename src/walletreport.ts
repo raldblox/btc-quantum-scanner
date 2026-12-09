@@ -293,7 +293,12 @@ function cover(
   stamp.append(el('span', 'rv-stamp-k', 'Verdict'), el('strong', '', v ? v.word : o.error ? 'None' : 'Reading'), el('span', 'rv-stamp-k', height));
   const fig = el('div', 'rv-fig');
   if (v && o.plan) {
-    fig.append(roll(el('p', 'rv-big'), btc(o.plan.totals.exposedSats)), el('p', 'rv-line', `${o.plan.totals.sats > 0 && o.plan.totals.exposedSats === o.plan.totals.sats ? 'exposed: the whole balance' : `exposed of ${btc(o.plan.totals.sats)}`}. ${v.line}`));
+    // The amount and its unit stay on one line: the figure shrinks to fit a long balance instead of wrapping.
+    const amount = btc(o.plan.totals.exposedSats).replace(/ BTC$/, '');
+    const big = el('p', 'rv-big');
+    big.style.setProperty('--chars', String(amount.length + 2));
+    big.append(roll(el('span', 'rv-num'), amount), el('span', 'rv-unit', 'BTC'));
+    fig.append(big, el('p', 'rv-line', `${o.plan.totals.sats > 0 && o.plan.totals.exposedSats === o.plan.totals.sats ? 'exposed: the whole balance' : `exposed of ${btc(o.plan.totals.sats)}`}. ${v.line}`));
   } else if (o.error) {
     fig.append(el('p', 'rv-big is-pending', 'Not scanned'), el('p', 'rv-line rv-error', o.error));
   } else {
