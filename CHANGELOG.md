@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.10.3] - 2026-12-09
+
+### Fixed
+
+- Phones could scroll the report sideways: the cover's full-width glow reached past the edge. The page now clips it.
+
+### Changed
+
+- The section rail at the side of the report is hidden on phones.
+
 ## [0.10.2] - 2026-12-09
 
 ### Changed
