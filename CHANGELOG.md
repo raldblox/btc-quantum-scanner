@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-12-09
+
+### Changed
+
+- The nav's source link is a quiet outlined "Source" link with the GitHub mark, so Check is the one filled button on the page. On phones it shows as the GitHub icon instead of being hidden.
+- The example address chips under the search are muted until hovered.
+
 ## [0.10.1] - 2026-12-09
 
 ### Fixed
