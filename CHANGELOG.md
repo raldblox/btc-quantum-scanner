@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.10.7] - 2026-12-09
+
+### Fixed
+
+- On phones, the playground's curve stayed pinned after solving and covered the private key it had just found. It now lets go once the steps finish.
+
 ## [0.10.6] - 2026-12-09
 
 ### Changed
