@@ -47,7 +47,7 @@ export function story(plan: Plan, scan: ScanResult): HTMLElement[] {
     ? findKey(scan.endpoint, { address: top.address, type: top.type, scripthash: scanned?.scripthash }).catch(() => null)
     : Promise.resolve(null);
   const subject = top ?? plan.hidden[0];
-  return [made(subject, key), onChain(plan, top, key), backwards(), safe(), missing(), ifExisted(plan)];
+  return [made(subject, key), onChain(plan, top, key), backwards(plan), safe(plan), missing(), ifExisted(plan)];
 }
 
 /* ---------------------------------------------------------------- how a wallet is made */
@@ -66,12 +66,23 @@ function made(g: Group | undefined, key: Promise<KeyEvidence | null>): HTMLEleme
     c.append(el('span', 'wk-n', n), el('h3', '', title), eq, el('p', 'wk-sub', sub));
     return c;
   };
+  // Between the columns: a one-way arrow, since each step only runs forward.
+  const arrow = (label: string) => {
+    const a = el('span', 'wk-arrow');
+    a.setAttribute('aria-hidden', 'true');
+    a.innerHTML =
+      '<svg viewBox="0 0 44 16"><path class="wk-a-line" d="M2 8H36"/><path class="wk-a-head" d="M31 3.5L38 8L31 12.5"/></svg>';
+    a.append(el('span', 'wk-a-t', label));
+    return a;
+  };
   head.append(
     el('span', 'wk-side'),
     col('1', 'Private key', tex('k \\in [1,\\, n-1]', 'k in [1, n − 1]'), 'A random 256-bit number'),
     col('2', 'Public key', tex('P = k \\cdot G', 'P = k·G'), 'A point (x, y), written 02 or 03 + x, or 04 + x + y'),
     col('3', 'Address', tex('\\mathrm{HASH160}(P)', 'HASH160(P)'), 'For Taproot, the key itself, tweaked'),
   );
+  head.children[2]?.prepend(arrow('one way'));
+  head.children[3]?.prepend(arrow('one way'));
 
   // An example, made here and now. Never stored, and not this wallet.
   const ex = el('div', 'wk-row is-ex');
@@ -240,12 +251,21 @@ function keyProof(k: KeyEvidence, g: Group): Node[] {
 
 /* ---------------------------------------------------------------- running it backwards */
 
-function backwards(): HTMLElement {
+function backwards(plan: Plan): HTMLElement {
   const s = section('Running it backwards', 'st-back');
-  s.append(
-    p('Here is the attack on a small copy of Bitcoin’s curve: the same equation over a small prime. Your browser simulates the quantum computer, exactly and step by step. Make a wallet, or pick any public key, and ask for its private key. Shor’s algorithm gets it from the public key alone.', 'wp-intro'),
-    shorLab(),
-  );
+  const how = 'Here it is on a small copy of Bitcoin’s curve: the same equation over a small prime. Your browser simulates the quantum computer, exactly and step by step. Make a wallet, or pick any public key, and ask for its private key. Shor’s algorithm gets it from the public key alone.';
+  const t = plan.totals;
+  const lead =
+    t.exposedSats > 0
+      ? `This is the attack your exposed ${btc(t.exposedSats)} faces: its public key, shown above, is the only input it needs.`
+      : t.hiddenSats > 0 && plan.newSeed
+        ? 'Only a hash of each key is on chain, but anyone holding this xpub already has every public key. For them, this is the attack.'
+        : t.hiddenSats > 0
+          ? 'This attack cannot start on your coins: only a hash of each key is on chain, and Shor’s algorithm does not reverse hashes. It applies the moment you spend, when the transaction reveals the public key.'
+          : t.exposedEmpty > 0
+            ? 'This wallet holds nothing now, but some of its keys are public. Anything sent to those addresses would face this attack from the start.'
+            : 'This wallet holds nothing now, so there is nothing to attack. This is what a public key on chain would face.';
+  s.append(p(`${lead} ${how}`, 'wp-intro'), shorLab());
   return s;
 }
 
@@ -253,9 +273,15 @@ function backwards(): HTMLElement {
 
 const YEAR = 365.25 * 24 * 3600;
 
-function safe(): HTMLElement {
+function safe(plan: Plan): HTMLElement {
   const s = section('Why yours is still safe for now', 'st-safe');
-  s.append(p('The method above works for any key size. Drag it up to Bitcoin’s 256 bits and watch every cost grow.', 'wp-intro'));
+  const hashed = plan.totals.exposedSats === 0 && plan.totals.hiddenSats > 0 && !plan.newSeed;
+  s.append(
+    p(
+      `The method above works for any key size. Drag it up to Bitcoin’s 256 bits and watch every cost grow.${hashed ? ' Your coins have a second layer on top: the hash in front of each key, which would take Grover’s algorithm about 2⁸⁰ steps to reverse.' : ''}`,
+      'wp-intro',
+    ),
+  );
 
   const box = el('div', 'ks');
   const id = 'ks-bits';

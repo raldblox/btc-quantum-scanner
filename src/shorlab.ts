@@ -210,7 +210,15 @@ export function shorLab(): HTMLElement {
   const honest = h('p', '');
   honest.className = 'lab-honest';
 
-  fig.append(setup, body, honest);
+  // A banner, so nobody mistakes the playground for part of their own scan.
+  const banner = div('lab-banner');
+  const tag = document.createElement('span');
+  tag.className = 'lab-tag';
+  tag.textContent = 'Playground';
+  const say = document.createElement('p');
+  say.textContent = 'A demo of Shor’s algorithm on a toy curve, simulated in your browser. It is separate from your scan and never touches your keys.';
+  banner.append(tag, say);
+  fig.append(banner, setup, body, honest);
 
   /* ---------------- the curve */
   function pickCurve(i: number): void {
