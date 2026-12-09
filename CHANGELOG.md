@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.10.5] - 2026-12-09
+
+### Fixed
+
+- The map no longer lags when arranged by output type, holder or balance. Hovering a wallet drew a web to every neighbor, and the sectors pack hundreds of them together; the web now shows only on the exposure view, joined to the closest 24.
+- Arranged, the map sits clear of the search and example chips, and the horizon line no longer crosses the hero text on phones.
+
+### Changed
+
+- The hero question follows the arrangement: "Which outputs show their key?", "Who holds the exposed coins?" and "Where the big balances sit", each with a line on what the view shows. The search stays where it is.
+
 ## [0.10.4] - 2026-12-09
 
 ### Changed
