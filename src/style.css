@@ -74,8 +74,8 @@ h1, h2, h3, h4 { font-family: var(--display); font-weight: 600; letter-spacing: 
 .nav-links { display: flex; }
 .nav-links a { padding: 8px 12px; color: var(--mute); border-radius: var(--r); transition: color 0.2s, background-color 0.2s; }
 .nav-links a:hover { color: var(--ink); background: rgb(255 255 255 / 0.05); }
-.nav-cta { padding: 8px 14px; border-radius: var(--r); background: rgb(255 255 255 / 0.92); color: #04121a !important; font-weight: 500; white-space: nowrap; transition: background-color 0.2s; }
-.nav-cta:hover { background: #fff; }
+.nav-cta { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border: 1px solid var(--line-2); border-radius: var(--r); background: transparent; color: var(--mute) !important; white-space: nowrap; transition: color 0.2s, border-color 0.2s, background-color 0.2s; }
+.nav-cta:hover { color: var(--ink) !important; border-color: rgb(110 190 255 / 0.35); background: rgb(110 190 255 / 0.05); }
 
 /* Hero: the field of keys and its horizon glow. */
 .hero { position: relative; height: clamp(760px, 100svh, 1040px); display: flex; flex-direction: column; align-items: center; padding: 104px max(5vw, 20px) 0; overflow: hidden; isolation: isolate; }
@@ -128,8 +128,8 @@ h1 .dim { display: block; }
 @media (max-width: 860px) {
   .search-try { justify-content: flex-start; margin-inline: -20px; padding-inline: 20px; mask-image: linear-gradient(90deg, transparent, #000 20px, #000 calc(100% - 36px), transparent); }
 }
-.chip { min-height: 32px; padding: 0 12px; border-radius: var(--r); font: 400 13px var(--sans); letter-spacing: 0; text-transform: none; color: var(--ink); background: rgb(255 255 255 / 0.04); border: 1px solid var(--line-2); }
-.chip:hover { background: rgb(255 255 255 / 0.09); border-color: rgb(255 255 255 / 0.3); }
+.chip { min-height: 32px; padding: 0 12px; border-radius: var(--r); font: 400 13px var(--sans); letter-spacing: 0; text-transform: none; color: var(--mute); background: transparent; border: 1px solid var(--line-2); }
+.chip:hover { background: rgb(255 255 255 / 0.07); border-color: rgb(255 255 255 / 0.25); color: var(--ink); }
 
 /* One line under the search that reads the map: what the rings mean, and what the snapshot found. */
 
@@ -271,7 +271,8 @@ h2 { font-size: clamp(32px, 4.4vw, 52px); margin-bottom: 20px; }
 @media (max-width: 640px) {
   /* Phones keep one link, to the wallet report, in place of the source code button. */
   .nav-links a:not([href$="how.html"]) { display: none; }
-  .nav-cta { display: none; }
+  .nav-cta { padding: 7px 9px; }
+  .nav-cta span { display: none; }
   .hero { height: clamp(860px, 112svh, 960px); padding: 92px 20px 0; }
   .search-box button { padding: 0 16px; }
   .search-box input::placeholder { font-size: 14px; }
@@ -531,8 +532,6 @@ button { font: 600 14px var(--display); letter-spacing: 0.04em; text-transform: 
 button:hover { background: #6ff3ff; box-shadow: 0 0 0 1px rgb(0 229 255 / 0.5), 0 0 26px rgb(0 229 255 / 0.32); }
 button.ghost, .chip { text-transform: none; letter-spacing: 0; }
 .chip, .seg button, .rv-stop, .rv-icon, .d-close { font-family: var(--sans); text-transform: none; letter-spacing: 0; box-shadow: none !important; }
-.nav-cta { background: var(--violet); }
-.nav-cta:hover { background: #6ff3ff; }
 .brand { font-family: var(--display); font-weight: 600; letter-spacing: 0.02em; }
 
 /* Figures: mono, lit by their own colour. */
