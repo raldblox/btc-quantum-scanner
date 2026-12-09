@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.9.5] - 2026-12-09
+
+### Fixed
+
+- After the playground solves, the private key rolls in at once. It could sit at k = 0 until the reader scrolled, because the figure waited to be well inside the screen.
+
+### Changed
+
+- The playground shows a new step every second instead of every 1.5 seconds.
+
 ## [0.9.4] - 2026-12-09
 
 ### Fixed
