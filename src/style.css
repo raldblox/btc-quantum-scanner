@@ -998,7 +998,8 @@ html, body { overflow-x: clip; }
   .wk-row > :nth-child(4)::before { content: '3 · Address'; }
   .lab-body { grid-template-columns: minmax(0, 1fr); }
   .lab-stage { position: relative; top: auto; margin: 0 calc(-1 * var(--pad)); padding: 10px var(--pad) 12px; background: rgb(8 12 21); }
-  .lab.is-solving .lab-stage, .lab.is-solved .lab-stage { position: sticky; top: 64px; box-shadow: 0 12px 18px -12px rgb(0 0 0 / 0.9); }
+  /* Pinned while the steps run; once solved it lets go, so the private key below is not hidden under it. */
+  .lab.is-solving .lab-stage { position: sticky; top: 64px; box-shadow: 0 12px 18px -12px rgb(0 0 0 / 0.9); }
   .lab-views { width: min(100%, 34vh); justify-self: center; }
   .lab.is-solving .lab-field label, .lab.is-solving .lab-field input, .lab.is-solved .lab-field label, .lab.is-solved .lab-field input { display: none; }
   .lab-plot { width: auto; margin-left: 0; }
