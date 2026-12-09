@@ -823,7 +823,8 @@ input[type='range']:focus-visible { outline: 1px solid var(--violet); outline-of
 .lab-ax-x { left: 22px; right: 0; bottom: 0; text-align: center; }
 .lab-ax-y { left: 0; top: 0; bottom: 22px; writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; }
 .lab-status { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; padding: 4px 0 2px; min-height: 2.6em; }
-.lab-status p { margin: 0; font: 500 13px var(--mono); letter-spacing: 0.04em; color: var(--violet); }
+.lab-status p { margin: 0; font: 500 13px var(--mono); letter-spacing: 0.04em; color: var(--violet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lab-status.is-idle .lab-bar { visibility: hidden; }
 .lab-status.is-idle p { color: var(--faint); font-weight: 400; }
 .lab-status.is-done p { color: var(--amber); }
 .lab-bar { grid-column: 1 / -1; height: 2px; background: var(--line); }

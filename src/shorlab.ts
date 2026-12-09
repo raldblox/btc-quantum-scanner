@@ -165,7 +165,8 @@ export function shorLab(): HTMLElement {
 
   const solve = button('lab-go', 'Solve for the private key');
   solve.addEventListener('click', () => start());
-  const skip = button('lab-skip', 'Show every step now');
+  const skip = button('lab-skip', 'Skip');
+  skip.setAttribute('aria-label', 'Show every step now');
   skip.addEventListener('click', () => finish());
 
   const actions = div('lab-actions');
@@ -419,7 +420,7 @@ export function shorLab(): HTMLElement {
     status.classList.toggle('is-done', i >= n);
     statusText.textContent =
       i === -2
-        ? `Not solved yet. ${n} steps, each computed from P alone.`
+        ? `${n} steps, from P alone`
         : i === -1
           ? `Computing all ${fmt(curve.r * curve.r)} amplitudes…`
           : i >= n
