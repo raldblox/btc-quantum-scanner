@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-09
+
+### Changed
+
+- The code is now licensed under the GNU Affero General Public License v3.0. Anyone who runs a changed version as a website must publish its full source. Versions up to 0.9.1 remain under the MIT license.
+- The README notes that the name and logo are not covered by the code license.
+
 ## [0.9.1] - 2026-12-09
 
 ### Changed

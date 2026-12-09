@@ -1,9 +1,9 @@
 {
   "name": "btc-quantum-scanner",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "private": true,
   "description": "See how much of your bitcoin sits under a public key a quantum computer could attack.",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "engines": {
     "node": ">=20"
