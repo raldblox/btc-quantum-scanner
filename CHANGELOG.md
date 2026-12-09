@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-09
+
+### Fixed
+
+- The playground's step bar sits in its own padded panel instead of running to the edge of the stage.
+
 ## [0.10.0] - 2026-12-09
 
 ### Added
