@@ -827,7 +827,7 @@ input[type='range']:focus-visible { outline: 1px solid var(--violet); outline-of
 .lab.is-walking .lab-p { opacity: 0; }
 .lab-field label { margin-top: 8px; font: 11px/1.4 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); }
 .lab-body { display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: clamp(24px, 4vw, 48px); align-items: start; }
-.lab-stage { position: sticky; top: 72px; z-index: 2; display: grid; gap: 10px; min-width: 0; padding-bottom: 6px; background: rgb(8 12 21); }
+.lab-stage { position: sticky; top: 72px; z-index: 2; display: grid; gap: 12px; min-width: 0; }
 .lab-side { display: grid; gap: 14px; align-content: start; min-width: 0; }
 .lab-side > .lab-work { margin-top: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
 .lab-tabs { display: flex; gap: 0; border: 1px solid var(--line); justify-self: start; }
@@ -843,7 +843,7 @@ input[type='range']:focus-visible { outline: 1px solid var(--violet); outline-of
 .lab-ax { position: absolute; font: 12px var(--mono); color: var(--faint); white-space: nowrap; }
 .lab-ax-x { left: 22px; right: 0; bottom: 0; text-align: center; }
 .lab-ax-y { left: 0; top: 0; bottom: 22px; writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; }
-.lab-status { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; padding: 2px 0 4px; }
+.lab-status { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 16px; padding: 12px 14px 14px; border: 1px solid var(--line); background: var(--bg-2); }
 .lab-status p { display: flex; align-items: baseline; gap: 10px; margin: 0; min-width: 0; font: 500 12.5px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lab-status p b { font-weight: 500; color: var(--violet); font-variant-numeric: tabular-nums; }
 .lab-status.is-idle p { color: var(--faint); }
@@ -985,7 +985,7 @@ input[type='range']:focus-visible { outline: 1px solid var(--violet); outline-of
   .wk-row > :nth-child(3)::before { content: '2 · Public key P = k·G'; }
   .wk-row > :nth-child(4)::before { content: '3 · Address'; }
   .lab-body { grid-template-columns: minmax(0, 1fr); }
-  .lab-stage { position: relative; top: auto; margin: 0 calc(-1 * var(--pad)); padding: 8px var(--pad) 10px; }
+  .lab-stage { position: relative; top: auto; margin: 0 calc(-1 * var(--pad)); padding: 10px var(--pad) 12px; background: rgb(8 12 21); }
   .lab.is-solving .lab-stage, .lab.is-solved .lab-stage { position: sticky; top: 64px; box-shadow: 0 12px 18px -12px rgb(0 0 0 / 0.9); }
   .lab-views { width: min(100%, 34vh); justify-self: center; }
   .lab.is-solving .lab-field label, .lab.is-solving .lab-field input, .lab.is-solved .lab-field label, .lab.is-solved .lab-field input { display: none; }
