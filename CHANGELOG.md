@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-09
+
+### Fixed
+
+- The exposed amount on the cover keeps its BTC unit on the same line: the figure shrinks to fit a long balance, and the unit is set smaller beside it.
+
+### Changed
+
+- The one-way arrows in "How a wallet is made" are quieter: a plain badge and a muted moving line, without glow.
+
 ## [0.9.3] - 2026-12-09
 
 ### Changed
