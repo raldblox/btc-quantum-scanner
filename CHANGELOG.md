@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.9.7] - 2026-12-09
+
+### Changed
+
+- The playground has one stage for its two pictures, pinned beside the steps while they run: the register grid while solving, then the curve, where the check walks k·G out to P next to the answer. Tabs switch between the curve and the registers by hand. The step status and progress bar sit on the stage.
+- On phones the stage pins to the top of the screen while solving, so the pictures stay in view as the steps arrive below.
+
 ## [0.9.6] - 2026-12-09
 
 ### Fixed
